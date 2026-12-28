@@ -105,7 +105,7 @@ int main(int argc, char **argv)
     efb_init(&efb_ctx, argc, argv);
 
     efb_ctx.menu_item_count = MENU_IDX_FIRST_SECTION + efb_get_sect_count(efb_ctx.sElf);
-    efb_ctx.main_menu_data = malloc(efb_ctx.menu_item_count * sizeof(item_data));
+    efb_ctx.main_menu_data = calloc(efb_ctx.menu_item_count, sizeof(item_data));
     efb_ctx.main_menu_data[MENU_IDX_ELF_HEADER] = (item_data) {"ELF Header", "<info>"};
     efb_ctx.main_menu_data[MENU_IDX_SEGMENTS_SUMMARY] = (item_data) {"Segments", "<info>"};
     efb_ctx.main_menu_data[MENU_IDX_SECTIONS_SUMMARY] = (item_data) {"Sections", "<info"};
