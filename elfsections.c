@@ -162,6 +162,18 @@ static char * efb_get_section_type(const long int sect_type)
             return "SYMTAB_SHNDX";
         case SHT_RELR:
             return "RELR";
+        case SHT_GNU_ATTRIBUTES:
+            return "GNU_ATTRIBUTES";
+        case SHT_GNU_HASH:
+            return "GNU_HASH";
+        case SHT_GNU_LIBLIST:
+            return "GNU_LIBLIST";
+        case SHT_GNU_verdef:
+            return "VERDEF";
+        case SHT_GNU_verneed:
+            return "VERNEED";
+        case SHT_GNU_versym:
+            return "VERSYM";
         default:
             return "<unknown>";
     }
