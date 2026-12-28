@@ -443,6 +443,28 @@ size_t efb_get_sect_count(Elf *sElf)
     return section_count;
 }
 
+void efb_get_sect_summary(Elf *sElf, FILE * out)
+{
+    const int width = get_addr_width(sElf);
+    Elf_Scn *sect = NULL;
+
+    fprintf(out, "[Nr] %-20s %-14s %-*s %-8s %-8s\n", "Name", "Type", width, "Address", "Offset", "Size");
+
+    while ((sect = elf_nextscn(sElf, sect)) != NULL)
+    {
+        GElf_Shdr sect_header;
+        if (gelf_getshdr(sect, &sect_header) != &sect_header)
+        {
+            errx(EXIT_FAILURE, "getshdr() failed: %s.", elf_errmsg(-1));
+        }
+
+        fprintf(out, "[%2zu] %-20.20s %-14s %0*" PRIx64 " %08" PRIx64 " %08" PRIx64 "\n",
+                elf_ndxscn(sect), efb_get_sect_name(sElf, sect_header.sh_name),
+                efb_get_section_type(sect_header.sh_type), width, (uint64_t)sect_header.sh_addr,
+                (uint64_t)sect_header.sh_offset, (uint64_t)sect_header.sh_size);
+    }
+}
+
 void efb_get_section_content(Elf *sElf, const int section_idx, FILE * out)
 {
     Elf_Scn *sect = NULL;
