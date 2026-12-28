@@ -32,6 +32,7 @@
 #define CONTENT_HEIGHT (CONTENT_BOX_HEIGHT - 2 * CONTENT_INDENT)
 
 #define KEY_TAB '\t'
+#define WHEEL_LINES 3
 
 typedef enum
 {
@@ -68,6 +69,8 @@ static void init_view(efb_draw_context *draw_ctx, item_data *it_data, const int 
     cbreak();
     noecho();
     keypad(stdscr, TRUE);
+    mousemask(BUTTON4_PRESSED | BUTTON5_PRESSED, NULL);
+    mouseinterval(0);
 
     start_color();
     init_pair(1, COLOR_WHITE, COLOR_GREEN);
@@ -283,6 +286,40 @@ static void toggle_focus(efb_draw_context *draw_ctx)
     redraw_content_view(draw_ctx);
 }
 
+// The wheel acts on the window under the pointer
+static void process_mouse(efb_draw_context *draw_ctx)
+{
+    MEVENT event;
+    if (getmouse(&event) != OK)
+    {
+        return;
+    }
+
+    int direction = 0;
+    if (event.bstate & BUTTON4_PRESSED)
+    {
+        direction = -1; // wheel up
+    }
+    else if (event.bstate & BUTTON5_PRESSED)
+    {
+        direction = 1; // wheel down
+    }
+
+    if (direction == 0)
+    {
+        return;
+    }
+
+    if (event.x >= CONTENT_BOX_FIRST_COLUMN)
+    {
+        scroll_content_to(draw_ctx, draw_ctx->content_top_row + direction * WHEEL_LINES);
+    }
+    else
+    {
+        process_key_press(draw_ctx, direction < 0 ? REQ_UP_ITEM : REQ_DOWN_ITEM);
+    }
+}
+
 void efb_draw_view(item_data *it_data, const int menu_items_count)
 {
     efb_draw_context efb_draw_ctx;
@@ -328,6 +365,9 @@ void efb_draw_view(item_data *it_data, const int menu_items_count)
                 break;
             case KEY_END:
                 navigate(&efb_draw_ctx, REQ_LAST_ITEM, efb_draw_ctx.content_row_count);
+                break;
+            case KEY_MOUSE:
+                process_mouse(&efb_draw_ctx);
                 break;
             case KEY_RESIZE:
                 redraw_view(&efb_draw_ctx);
