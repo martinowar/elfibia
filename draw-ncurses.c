@@ -41,6 +41,7 @@ typedef struct
     MENU *main_menu;
     WINDOW *wnd_content_box;
     WINDOW *wnd_content;
+    const char *content;
 } efb_draw_context;
 
 static void init_view(efb_draw_context *draw_ctx, item_data *it_data, const int menu_items_count)
@@ -60,6 +61,7 @@ static void init_view(efb_draw_context *draw_ctx, item_data *it_data, const int 
     draw_ctx->menu_items = NULL;
     draw_ctx->wnd_content_box = NULL;
     draw_ctx->wnd_content = NULL;
+    draw_ctx->content = "";
     draw_ctx->content_top_row = 0;
 }
 
@@ -121,79 +123,67 @@ static void create_menu(efb_draw_context *draw_ctx)
     post_menu(draw_ctx->main_menu);
 }
 
-static void redraw_content_view(efb_draw_context *draw_ctx)
+static void destroy_content_view(efb_draw_context *draw_ctx)
 {
+    // the subwindow has to be deleted before its parent
+    if (draw_ctx->wnd_content != NULL)
+    {
+        delwin(draw_ctx->wnd_content);
+        draw_ctx->wnd_content = NULL;
+    }
+
     if (draw_ctx->wnd_content_box != NULL)
     {
-        wclear(draw_ctx->wnd_content_box);
-        wrefresh(draw_ctx->wnd_content_box);
         delwin(draw_ctx->wnd_content_box);
+        draw_ctx->wnd_content_box = NULL;
     }
+}
+
+// Return the start of the line which follows, or the end of the text
+static const char * next_line(const char *line)
+{
+    line += strcspn(line, "\n");
+    return (*line == '\n') ? line + 1 : line;
+}
+
+static void redraw_content_view(efb_draw_context *draw_ctx)
+{
+    destroy_content_view(draw_ctx);
 
     draw_ctx->wnd_content_box = newwin(CONTENT_BOX_HEIGHT, CONTENT_BOX_WIDTH, CONTENT_BOX_FIRST_ROW, CONTENT_BOX_FIRST_COLUMN);
     box(draw_ctx->wnd_content_box, 0, 0);
-    wrefresh(draw_ctx->wnd_content_box);
 
-    if (draw_ctx->wnd_content != NULL)
+    draw_ctx->wnd_content = derwin(draw_ctx->wnd_content_box, CONTENT_HEIGHT, CONTENT_WIDTH, CONTENT_INDENT, CONTENT_INDENT);
+    wbkgd(draw_ctx->wnd_content, (chtype) (' ' | COLOR_PAIR(1)));
+
+    const char *line = draw_ctx->content;
+    for (int row = 0; row < draw_ctx->content_top_row; row++)
     {
-        wattrset(draw_ctx->wnd_content, COLOR_PAIR(1));
-        wnoutrefresh(stdscr);
-        pnoutrefresh(draw_ctx->wnd_content, draw_ctx->content_top_row, 0, CONTENT_FIRST_ROW, CONTENT_FIRST_COLUMN, CONTENT_FIRST_ROW + CONTENT_HEIGHT - 1, CONTENT_FIRST_COLUMN + CONTENT_WIDTH - 1);
-        doupdate();
+        line = next_line(line);
     }
+
+    // only the visible part is drawn, long lines are cut
+    for (int row = 0; row < CONTENT_HEIGHT && *line != '\0'; row++)
+    {
+        const int len = (int)strcspn(line, "\n");
+        mvwaddnstr(draw_ctx->wnd_content, row, 0, line, len < CONTENT_WIDTH ? len : CONTENT_WIDTH);
+        line = next_line(line);
+    }
+
+    wnoutrefresh(stdscr);
+    wnoutrefresh(draw_ctx->wnd_content_box);
+    doupdate();
 }
 
 static void display_menu_item_content(efb_draw_context *draw_ctx, const int item_idx)
 {
-    char *ptr_content = efb_get_menu_item_content(item_idx);
-    char *ptr_tmp_content = ptr_content;
-
+    draw_ctx->content = efb_get_menu_item_content(item_idx);
+    draw_ctx->content_top_row = 0;
     draw_ctx->content_row_count = 0;
 
-    while (*ptr_tmp_content != '\0')
+    for (const char *line = draw_ctx->content; *line != '\0'; line = next_line(line))
     {
-        while ((*ptr_tmp_content != '\n') && (*ptr_tmp_content != '\0'))
-        {
-            ptr_tmp_content++;
-        }
-
-        if (*ptr_tmp_content == '\n')
-        {
-            draw_ctx->content_row_count++;
-            ptr_tmp_content++;
-        }
-    }
-
-    draw_ctx->content_row_count++;
-
-    if (draw_ctx->wnd_content != NULL)
-    {
-        wclear(draw_ctx->wnd_content);
-        wrefresh(draw_ctx->wnd_content);
-        delwin(draw_ctx->wnd_content);
-        draw_ctx->content_top_row = 0;
-    }
-
-    draw_ctx->wnd_content = newpad(draw_ctx->content_row_count, COLS - MENU_WIDTH);
-    wattrset(draw_ctx->wnd_content, COLOR_PAIR(1));
-    wbkgd(draw_ctx->wnd_content, (chtype) (' ' | COLOR_PAIR(1)));
-
-    int row_idx = 0;
-    while (*ptr_content != '\0')
-    {
-        wmove(draw_ctx->wnd_content, row_idx, 0);
-
-        while ((*ptr_content != '\n') && (*ptr_content != '\0'))
-        {
-            waddch(draw_ctx->wnd_content, *ptr_content & 0xff);
-            ptr_content++;
-        }
-
-        if (*ptr_content == '\n')
-        {
-            row_idx++;
-            ptr_content++;
-        }
+        draw_ctx->content_row_count++;
     }
 
     redraw_content_view(draw_ctx);
@@ -246,7 +236,7 @@ void efb_draw_view(item_data *it_data, const int menu_items_count)
                 redraw_content_view(&efb_draw_ctx);
                 break;
             case 'j': // scroll the menu item content
-                if (efb_draw_ctx.content_top_row < (efb_draw_ctx.content_row_count - LINES + STATUS_LINE_HEIGHT + 1))
+                if (efb_draw_ctx.content_top_row < (efb_draw_ctx.content_row_count - CONTENT_HEIGHT))
                 {
                     efb_draw_ctx.content_top_row++;
                 }
@@ -279,11 +269,7 @@ void efb_draw_view(item_data *it_data, const int menu_items_count)
 	}
 
     destroy_menu(&efb_draw_ctx);
+    destroy_content_view(&efb_draw_ctx);
 
-	if (efb_draw_ctx.wnd_content != NULL)
-    {
-        delwin(efb_draw_ctx.wnd_content);
-    }
-
-	endwin();
+    endwin();
 }
