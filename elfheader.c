@@ -1,5 +1,6 @@
 #include "elfibia.h"
 
+#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -64,7 +65,38 @@ static char * get_elf_ssabi(unsigned int elf_osabi)
     }
 }
 
-static char * get_elf_type(const int elf_type)
+// Same test as readelf: a PIE has DF_1_PIE set in DT_FLAGS_1
+static bool is_pie(Elf *sElf)
+{
+    size_t count;
+    if (elf_getphdrnum(sElf, &count) != 0)
+    {
+        return false;
+    }
+
+    for (size_t i = 0; i < count; i++)
+    {
+        GElf_Phdr phdr;
+        if ((gelf_getphdr(sElf, i, &phdr) == NULL) || (phdr.p_type != PT_DYNAMIC))
+        {
+            continue;
+        }
+
+        Elf_Data *data = elf_getdata_rawchunk(sElf, phdr.p_offset, phdr.p_filesz, ELF_T_DYN);
+        GElf_Dyn dyn;
+        for (int idx = 0; data != NULL && gelf_getdyn(data, idx, &dyn) != NULL && dyn.d_tag != DT_NULL; idx++)
+        {
+            if (dyn.d_tag == DT_FLAGS_1)
+            {
+                return (dyn.d_un.d_val & DF_1_PIE) != 0;
+            }
+        }
+    }
+
+    return false;
+}
+
+static char * get_elf_type(Elf *sElf, const int elf_type)
 {
     switch (elf_type)
     {
@@ -75,12 +107,7 @@ static char * get_elf_type(const int elf_type)
     case ET_EXEC:
         return "EXEC (Executable file)";
     case ET_DYN:
-        return "DYN (TODO: return the correct DYN type - PIE or SO)";
-// TODO get the correct DYN type (as it is done by the readelf app)
-//    case ET_DYN:
-//        return "DYN (Position-Independent Executable file)";
-//    case ET_DYN:
-//        return "DYN (Shared object file)";
+        return is_pie(sElf) ? "DYN (Position-Independent Executable file)" : "DYN (Shared object file)";
     case ET_CORE:
         return "CORE (Core file)";
         break;
@@ -169,7 +196,7 @@ void efb_get_elf_header(Elf * sElf, FILE * out)
     fprintf(out, "  Version:                           %s\n", get_elf_version(elf_ident[EI_VERSION]));
     fprintf(out, "  OS/ABI:                            %s\n", get_elf_ssabi(elf_ident[EI_OSABI]));
     fprintf(out, "  ABI Version:                       %d\n", elf_ident[EI_ABIVERSION]);
-    fprintf(out, "  Type:                              %s\n", get_elf_type(elf_hdr.e_type));
+    fprintf(out, "  Type:                              %s\n", get_elf_type(sElf, elf_hdr.e_type));
     fprintf(out, "  Machine:                           %s\n", get_machine(elf_hdr.e_machine));
     fprintf(out, "  Version:                           0x%x\n", elf_hdr.e_version);
     fprintf(out, "  Entry point address:               0x%lx\n", elf_hdr.e_entry);
