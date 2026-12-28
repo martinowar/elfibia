@@ -82,9 +82,7 @@ char * efb_get_menu_item_content(const int menu_item_idx)
     }
     else if (menu_item_idx == MENU_IDX_SECTIONS_SUMMARY)
     {
-        // TODO
-        fclose(out);
-        return "FIX ME: return a sections' summary";
+        efb_get_sect_summary(efb_ctx.sElf, out);
     }
     else
     {

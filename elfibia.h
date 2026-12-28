@@ -21,6 +21,8 @@ void efb_get_section_content(Elf *sElf, const int section_idx, FILE * out);
 
 void efb_get_elf_header(Elf * sElf, FILE * out);
 
+void efb_get_sect_summary(Elf *sElf, FILE * out);
+
 void efb_get_segment_content(Elf *sElf, FILE * out);
 
 #endif // ELFIBIA_H_INCLUDED
