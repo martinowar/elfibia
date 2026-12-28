@@ -31,8 +31,17 @@
 #define CONTENT_WIDTH (CONTENT_BOX_WIDTH - 2 * CONTENT_INDENT)
 #define CONTENT_HEIGHT (CONTENT_BOX_HEIGHT - 2 * CONTENT_INDENT)
 
+#define KEY_TAB '\t'
+
+typedef enum
+{
+    FOCUS_MENU,
+    FOCUS_CONTENT
+} efb_focus;
+
 typedef struct
 {
+    efb_focus focus;
     int menu_items_count;
     int content_top_row;
     int content_row_count;
@@ -48,6 +57,7 @@ typedef struct
 static void init_view(efb_draw_context *draw_ctx, item_data *it_data, const int menu_items_count)
 {
     draw_ctx->it_data = it_data;
+    draw_ctx->focus = FOCUS_MENU;
     draw_ctx->menu_items_count = menu_items_count;
     initscr();
 
@@ -94,6 +104,17 @@ static void destroy_menu(efb_draw_context *draw_ctx)
     }
 }
 
+static void draw_border(WINDOW *wnd, const bool focused)
+{
+    if (focused)
+    {
+        wattron(wnd, COLOR_PAIR(1));
+    }
+
+    box(wnd, 0, 0);
+    wattroff(wnd, COLOR_PAIR(1));
+}
+
 static void create_menu(efb_draw_context *draw_ctx)
 {
     int idx;
@@ -125,7 +146,7 @@ static void create_menu(efb_draw_context *draw_ctx)
     set_menu_sub(draw_ctx->main_menu, derwin(draw_ctx->wnd_menu, MENU_INNER_HEIGHT, MENU_INNER_WIDTH, BORDER, BORDER));
     set_menu_format(draw_ctx->main_menu, MENU_INNER_HEIGHT, MENU_COLUMNS);
     set_menu_mark(draw_ctx->main_menu, " > ");
-    box(draw_ctx->wnd_menu, 0, 0);
+    draw_border(draw_ctx->wnd_menu, draw_ctx->focus == FOCUS_MENU);
     post_menu(draw_ctx->main_menu);
 }
 
@@ -157,7 +178,7 @@ static void redraw_content_view(efb_draw_context *draw_ctx)
     destroy_content_view(draw_ctx);
 
     draw_ctx->wnd_content_box = newwin(CONTENT_BOX_HEIGHT, CONTENT_BOX_WIDTH, CONTENT_BOX_FIRST_ROW, CONTENT_BOX_FIRST_COLUMN);
-    box(draw_ctx->wnd_content_box, 0, 0);
+    draw_border(draw_ctx->wnd_content_box, draw_ctx->focus == FOCUS_CONTENT);
 
     draw_ctx->wnd_content = derwin(draw_ctx->wnd_content_box, CONTENT_HEIGHT, CONTENT_WIDTH, CONTENT_INDENT, CONTENT_INDENT);
     wbkgd(draw_ctx->wnd_content, (chtype) (' ' | COLOR_PAIR(1)));
@@ -205,7 +226,7 @@ static void redraw_view(efb_draw_context *draw_ctx)
 
     clear();
     attron(COLOR_PAIR(2));
-    mvprintw(LINES - 1, 0, "Menu: KeyUp / KeyDown / PgUp / PgDown / Home / End; Content: k (UP) / j (DOWN); Exit: q");
+    mvprintw(LINES - 1, 0, "Tab: switch Menu / Content; Move: Up / Down / PgUp / PgDown / Home / End; Exit: q");
     attroff(COLOR_PAIR(2));
 
     refresh();
@@ -221,6 +242,47 @@ static void process_key_press(efb_draw_context *draw_ctx, const int pressed_key)
     wrefresh(draw_ctx->wnd_menu);
 }
 
+// Move the content so that the given line is on top, within the limits
+static void scroll_content_to(efb_draw_context *draw_ctx, int top_row)
+{
+    const int last = draw_ctx->content_row_count - CONTENT_HEIGHT;
+
+    if (top_row > last)
+    {
+        top_row = last;
+    }
+
+    if (top_row < 0)
+    {
+        top_row = 0;
+    }
+
+    draw_ctx->content_top_row = top_row;
+    redraw_content_view(draw_ctx);
+}
+
+// Apply a navigation key to the window which has the focus
+static void navigate(efb_draw_context *draw_ctx, const int menu_request, const int content_row)
+{
+    if (draw_ctx->focus == FOCUS_MENU)
+    {
+        process_key_press(draw_ctx, menu_request);
+    }
+    else
+    {
+        scroll_content_to(draw_ctx, content_row);
+    }
+}
+
+static void toggle_focus(efb_draw_context *draw_ctx)
+{
+    draw_ctx->focus = (draw_ctx->focus == FOCUS_MENU) ? FOCUS_CONTENT : FOCUS_MENU;
+
+    draw_border(draw_ctx->wnd_menu, draw_ctx->focus == FOCUS_MENU);
+    wrefresh(draw_ctx->wnd_menu);
+    redraw_content_view(draw_ctx);
+}
+
 void efb_draw_view(item_data *it_data, const int menu_items_count)
 {
     efb_draw_context efb_draw_ctx;
@@ -234,51 +296,38 @@ void efb_draw_view(item_data *it_data, const int menu_items_count)
     {
         switch(ch_key)
         {
-            case 'k': // scroll the menu item content
-                if (efb_draw_ctx.content_top_row > 0)
-                {
-                    efb_draw_ctx.content_top_row--;
-                }
-                redraw_content_view(&efb_draw_ctx);
+            case KEY_TAB:
+                toggle_focus(&efb_draw_ctx);
                 break;
-            case 'j': // scroll the menu item content
-                if (efb_draw_ctx.content_top_row < (efb_draw_ctx.content_row_count - CONTENT_HEIGHT))
-                {
-                    efb_draw_ctx.content_top_row++;
-                }
-                redraw_content_view(&efb_draw_ctx);
+            case 'k': // scroll the content, whichever window has the focus
+                scroll_content_to(&efb_draw_ctx, efb_draw_ctx.content_top_row - 1);
+                break;
+            case 'j':
+                scroll_content_to(&efb_draw_ctx, efb_draw_ctx.content_top_row + 1);
                 break;
             case 'g': // jump to the first line
-            {
-                const int last = efb_draw_ctx.content_row_count - CONTENT_HEIGHT;
-                efb_draw_ctx.content_top_row = 0;
-                redraw_content_view(&efb_draw_ctx);
+                scroll_content_to(&efb_draw_ctx, 0);
                 break;
-            }
             case 'G': // jump to the end
-            {
-                const int last = efb_draw_ctx.content_row_count - CONTENT_HEIGHT;
-                efb_draw_ctx.content_top_row = last > 0 ? last : 0;
-                redraw_content_view(&efb_draw_ctx);
+                scroll_content_to(&efb_draw_ctx, efb_draw_ctx.content_row_count);
                 break;
-            }
             case KEY_DOWN:
-                process_key_press(&efb_draw_ctx, REQ_DOWN_ITEM);
+                navigate(&efb_draw_ctx, REQ_DOWN_ITEM, efb_draw_ctx.content_top_row + 1);
                 break;
             case KEY_UP:
-                process_key_press(&efb_draw_ctx, REQ_UP_ITEM);
+                navigate(&efb_draw_ctx, REQ_UP_ITEM, efb_draw_ctx.content_top_row - 1);
                 break;
             case KEY_NPAGE:
-                process_key_press(&efb_draw_ctx, REQ_SCR_DPAGE);
+                navigate(&efb_draw_ctx, REQ_SCR_DPAGE, efb_draw_ctx.content_top_row + CONTENT_HEIGHT);
                 break;
             case KEY_PPAGE:
-                process_key_press(&efb_draw_ctx, REQ_SCR_UPAGE);
+                navigate(&efb_draw_ctx, REQ_SCR_UPAGE, efb_draw_ctx.content_top_row - CONTENT_HEIGHT);
                 break;
             case KEY_HOME:
-                process_key_press(&efb_draw_ctx, REQ_FIRST_ITEM);
+                navigate(&efb_draw_ctx, REQ_FIRST_ITEM, 0);
                 break;
             case KEY_END:
-                process_key_press(&efb_draw_ctx, REQ_LAST_ITEM);
+                navigate(&efb_draw_ctx, REQ_LAST_ITEM, efb_draw_ctx.content_row_count);
                 break;
             case KEY_RESIZE:
                 redraw_view(&efb_draw_ctx);
