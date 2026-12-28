@@ -296,6 +296,28 @@ static void toggle_focus(efb_draw_context *draw_ctx)
     set_focus(draw_ctx, (draw_ctx->focus == FOCUS_MENU) ? FOCUS_CONTENT : FOCUS_MENU);
 }
 
+// Make the menu item under the pointer the current one
+static void select_menu_item_at(efb_draw_context *draw_ctx, int row, int column)
+{
+    // fails for a click outside the items area, for example on the border
+    if (!wmouse_trafo(menu_sub(draw_ctx->main_menu), &row, &column, FALSE))
+    {
+        return;
+    }
+
+    // the menu may be scrolled, so the first visible item is not always 0
+    const int item_idx = top_row(draw_ctx->main_menu) + row;
+
+    if ((item_idx >= draw_ctx->menu_items_count) || (item_idx == item_index(current_item(draw_ctx->main_menu))))
+    {
+        return;
+    }
+
+    set_current_item(draw_ctx->main_menu, draw_ctx->menu_items[item_idx]);
+    display_menu_item_content(draw_ctx, item_idx);
+    wrefresh(draw_ctx->wnd_menu);
+}
+
 // The mouse acts on the window under the pointer
 static void process_mouse(efb_draw_context *draw_ctx)
 {
@@ -316,6 +338,11 @@ static void process_mouse(efb_draw_context *draw_ctx)
     if (event.bstate & BUTTON1_PRESSED)
     {
         set_focus(draw_ctx, over_content ? FOCUS_CONTENT : FOCUS_MENU);
+
+        if (!over_content)
+        {
+            select_menu_item_at(draw_ctx, event.y, event.x);
+        }
         return;
     }
 
