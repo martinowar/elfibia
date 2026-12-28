@@ -14,6 +14,11 @@
 
 #define FIRST_MENU_INDEX 0
 
+#define BORDER 1
+#define MENU_INNER_HEIGHT (MENU_HEIGHT - 2 * BORDER)
+#define MENU_INNER_WIDTH (MENU_WIDTH - 2 * BORDER)
+#define MENU_COLUMNS 1
+
 #define CONTENT_BOX_FIRST_ROW (MENU_FIRST_ROW)
 #define CONTENT_BOX_FIRST_COLUMN (MENU_WIDTH)
 #define CONTENT_BOX_WIDTH (COLS - CONTENT_BOX_FIRST_COLUMN)
@@ -55,20 +60,25 @@ static void init_view(efb_draw_context *draw_ctx, item_data *it_data, const int 
     draw_ctx->menu_items = NULL;
     draw_ctx->wnd_content_box = NULL;
     draw_ctx->wnd_content = NULL;
+    draw_ctx->content_top_row = 0;
 }
 
 static void destroy_menu(efb_draw_context *draw_ctx)
 {
     if (draw_ctx->wnd_menu != NULL)
     {
+        WINDOW *wnd_sub = menu_sub(draw_ctx->main_menu);
+
+        // libmenu only frees items which are no longer connected to a menu
+        unpost_menu(draw_ctx->main_menu);
+        free_menu(draw_ctx->main_menu);
+
         for (int idx = 0; idx < draw_ctx->menu_items_count; idx++)
         {
             free_item(draw_ctx->menu_items[idx]);
         }
 
-        unpost_menu(draw_ctx->main_menu);
-        free_menu(draw_ctx->main_menu);
-
+        delwin(wnd_sub);
         delwin(draw_ctx->wnd_menu);
         free(draw_ctx->menu_items);
         draw_ctx->wnd_menu = NULL;
@@ -104,9 +114,8 @@ static void create_menu(efb_draw_context *draw_ctx)
     draw_ctx->wnd_menu = newwin(MENU_HEIGHT, MENU_WIDTH, MENU_FIRST_ROW, MENU_FIRST_COLUMN);
     set_menu_win(draw_ctx->main_menu, draw_ctx->wnd_menu);
 
-    // TODO Do not use magic numbers
-    set_menu_sub(draw_ctx->main_menu, derwin(draw_ctx->wnd_menu, MENU_HEIGHT - 1, MENU_WIDTH - 2, MENU_FIRST_ROW + 1, MENU_FIRST_COLUMN + 1));
-    set_menu_format(draw_ctx->main_menu, MENU_HEIGHT - 2, 1);
+    set_menu_sub(draw_ctx->main_menu, derwin(draw_ctx->wnd_menu, MENU_INNER_HEIGHT, MENU_INNER_WIDTH, BORDER, BORDER));
+    set_menu_format(draw_ctx->main_menu, MENU_INNER_HEIGHT, MENU_COLUMNS);
     set_menu_mark(draw_ctx->main_menu, " > ");
     box(draw_ctx->wnd_menu, 0, 0);
     post_menu(draw_ctx->main_menu);
@@ -192,8 +201,11 @@ static void display_menu_item_content(efb_draw_context *draw_ctx, const int item
 
 static void redraw_view(efb_draw_context *draw_ctx)
 {
+    const int selected = (draw_ctx->wnd_menu != NULL) ? item_index(current_item(draw_ctx->main_menu)) : FIRST_MENU_INDEX;
+
     destroy_menu(draw_ctx);
     create_menu(draw_ctx);
+    set_current_item(draw_ctx->main_menu, draw_ctx->menu_items[selected]);
 
     clear();
     attron(COLOR_PAIR(2));
@@ -259,7 +271,6 @@ void efb_draw_view(item_data *it_data, const int menu_items_count)
                 process_key_press(&efb_draw_ctx, REQ_LAST_ITEM);
                 break;
             case KEY_RESIZE:
-                // TODO Should I keep the current menu element selected?
                 redraw_view(&efb_draw_ctx);
                 break;
 		}
