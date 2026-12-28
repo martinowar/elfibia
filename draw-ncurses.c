@@ -73,8 +73,9 @@ static void init_view(efb_draw_context *draw_ctx, item_data *it_data, const int 
     mouseinterval(0);
 
     start_color();
-    init_pair(1, COLOR_WHITE, COLOR_GREEN);
+    init_pair(1, COLOR_WHITE, COLOR_BLACK);
     init_pair(2, COLOR_WHITE, COLOR_RED);
+    init_pair(3, COLOR_WHITE, COLOR_GREEN);
 
     draw_ctx->wnd_menu = NULL;
     draw_ctx->menu_items = NULL;
@@ -111,7 +112,7 @@ static void draw_border(WINDOW *wnd, const bool focused)
 {
     if (focused)
     {
-        wattron(wnd, COLOR_PAIR(1));
+        wattron(wnd, COLOR_PAIR(3));
     }
 
     box(wnd, 0, 0);
