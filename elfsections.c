@@ -2,6 +2,7 @@
 
 #include <elf.h>
 #include <err.h>
+#include <inttypes.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
@@ -21,6 +22,11 @@ static size_t get_secthdr_strtbl_idx(Elf *sElf)
     }
 
     return sect_hdr_strtbl_idx;
+}
+
+static int get_addr_width(Elf *sElf)
+{
+    return gelf_getclass(sElf) == ELFCLASS32 ? 8 : 16;
 }
 
 static void get_secthdr_struct(GElf_Shdr *elfShdr, FILE * out)
@@ -54,7 +60,7 @@ static void get_elf_data_struct(Elf_Data *elf_data, FILE * out)
         elf_data->d_size, elf_data->d_off, elf_data->d_align);
 }
 
-static void dump_sect_data(Elf_Data *elf_data, GElf_Addr sect_addr, FILE * out)
+static void dump_sect_data(Elf_Data *elf_data, GElf_Addr sect_addr, const int addr_width, FILE * out)
 {
     size_t data_index = 0;
     size_t row_index = 0;
@@ -83,10 +89,8 @@ static void dump_sect_data(Elf_Data *elf_data, GElf_Addr sect_addr, FILE * out)
             {
                 buf_hex_index = 0;
                 buf_char_index = 0;
-                int buf_padding = BUF_HEX_SIZE - buf_hex_index;
-
-                // TODO it should be 32 and 64 bit compatible (depending on the sect_addr type)
-                fprintf(out, "  0x%08lx %*s%s\n", sect_addr + data_index - row_index, -buf_padding, buf_hex, buf_char);
+                fprintf(out, "  0x%0*" PRIx64 " %-*s%s\n", addr_width, (uint64_t)(sect_addr + data_index - row_index),
+                        BUF_HEX_SIZE, buf_hex, buf_char);
                 row_index = 0;
             }
         }
@@ -370,12 +374,12 @@ void info_sect_dynamic(Elf *sElf, Elf_Scn * sect, GElf_Shdr *sect_header, const 
 
         if (dump_data == true)
         {
-            dump_sect_data(elf_data, sect_header->sh_addr, out);
+            dump_sect_data(elf_data, sect_header->sh_addr, get_addr_width(sElf), out);
         }
     }
 }
 
-static void info_sect_strtab(Elf_Scn * elf_sect, GElf_Shdr *sect_header, const bool dump_data, FILE * out)
+static void info_sect_strtab(Elf *sElf, Elf_Scn * elf_sect, GElf_Shdr *sect_header, const bool dump_data, FILE * out)
 {
     if (sect_header->sh_type == SHT_STRTAB)
     {
@@ -392,7 +396,7 @@ static void info_sect_strtab(Elf_Scn * elf_sect, GElf_Shdr *sect_header, const b
 
         if (dump_data == true)
         {
-            dump_sect_data(elf_data, sect_header->sh_addr, out);
+            dump_sect_data(elf_data, sect_header->sh_addr, get_addr_width(sElf), out);
         }
     }
 }
@@ -462,7 +466,7 @@ void efb_get_section_content(Elf *sElf, const int section_idx, FILE * out)
                 info_sect_dynamic(sElf, sect, &sect_header, true, out);
                 break;
             case SHT_STRTAB:
-                info_sect_strtab(sect, &sect_header, true, out);
+                info_sect_strtab(sElf, sect, &sect_header, true, out);
                 break;
             default:
                 get_secthdr_struct(&sect_header, out);
@@ -475,7 +479,7 @@ void efb_get_section_content(Elf *sElf, const int section_idx, FILE * out)
 
                 get_elf_data_struct(elf_data, out);
 
-                dump_sect_data(elf_data, sect_header.sh_addr, out);
+                dump_sect_data(elf_data, sect_header.sh_addr, get_addr_width(sElf), out);
                 break;
             }
         }
