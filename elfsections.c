@@ -60,13 +60,13 @@ static void dump_sect_data(Elf_Data *elf_data, GElf_Addr sect_addr, char * out_b
     size_t row_index = 0;
     size_t buf_hex_index = 0;
     size_t buf_char_index = 0;
-    const char *ptr_data = elf_data->d_buf;
+    const unsigned char *ptr_data = elf_data->d_buf;
     char buf_hex[BUF_HEX_SIZE];
     char buf_char[DUMP_ROW_WIDTH + 1];
 
     if (elf_data->d_buf != NULL)
     {
-        while (ptr_data < ((char *)elf_data->d_buf + elf_data->d_size))
+        while (ptr_data < ((unsigned char *)elf_data->d_buf + elf_data->d_size))
         {
             sprintf(&buf_hex[buf_hex_index], "%02x", *ptr_data);
             buf_hex_index += 2;
