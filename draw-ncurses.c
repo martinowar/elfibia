@@ -69,7 +69,7 @@ static void init_view(efb_draw_context *draw_ctx, item_data *it_data, const int 
     cbreak();
     noecho();
     keypad(stdscr, TRUE);
-    mousemask(BUTTON4_PRESSED | BUTTON5_PRESSED, NULL);
+    mousemask(BUTTON1_PRESSED | BUTTON4_PRESSED | BUTTON5_PRESSED, NULL);
     mouseinterval(0);
 
     start_color();
@@ -277,21 +277,45 @@ static void navigate(efb_draw_context *draw_ctx, const int menu_request, const i
     }
 }
 
-static void toggle_focus(efb_draw_context *draw_ctx)
+static void set_focus(efb_draw_context *draw_ctx, const efb_focus focus)
 {
-    draw_ctx->focus = (draw_ctx->focus == FOCUS_MENU) ? FOCUS_CONTENT : FOCUS_MENU;
+    if (draw_ctx->focus == focus)
+    {
+        return;
+    }
 
-    draw_border(draw_ctx->wnd_menu, draw_ctx->focus == FOCUS_MENU);
+    draw_ctx->focus = focus;
+
+    draw_border(draw_ctx->wnd_menu, focus == FOCUS_MENU);
     wrefresh(draw_ctx->wnd_menu);
     redraw_content_view(draw_ctx);
 }
 
-// The wheel acts on the window under the pointer
+static void toggle_focus(efb_draw_context *draw_ctx)
+{
+    set_focus(draw_ctx, (draw_ctx->focus == FOCUS_MENU) ? FOCUS_CONTENT : FOCUS_MENU);
+}
+
+// The mouse acts on the window under the pointer
 static void process_mouse(efb_draw_context *draw_ctx)
 {
     MEVENT event;
     if (getmouse(&event) != OK)
     {
+        return;
+    }
+
+    // ignore the status line
+    if (event.y >= LINES - STATUS_LINE_HEIGHT)
+    {
+        return;
+    }
+
+    const bool over_content = (event.x >= CONTENT_BOX_FIRST_COLUMN);
+
+    if (event.bstate & BUTTON1_PRESSED)
+    {
+        set_focus(draw_ctx, over_content ? FOCUS_CONTENT : FOCUS_MENU);
         return;
     }
 
@@ -310,7 +334,7 @@ static void process_mouse(efb_draw_context *draw_ctx)
         return;
     }
 
-    if (event.x >= CONTENT_BOX_FIRST_COLUMN)
+    if (over_content)
     {
         scroll_content_to(draw_ctx, draw_ctx->content_top_row + direction * WHEEL_LINES);
     }
