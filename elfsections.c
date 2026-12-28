@@ -101,7 +101,7 @@ static void dump_sect_data(Elf_Data *elf_data, GElf_Addr sect_addr, const int ad
     }
 }
 
-static void dump_sect_strings(Elf_Data *elf_data, GElf_Addr sect_addr, FILE * out)
+static void dump_sect_strings(Elf_Data *elf_data, FILE * out)
 {
     const char *ptr_data = elf_data->d_buf;
     size_t data_index = 0;
@@ -337,6 +337,7 @@ static void print_dyn_value(Elf *sElf, GElf_Shdr *sect_header, GElf_Dyn * elf_dy
             fprintf(out, "0x%lx", elf_dyn_symbol->d_un.d_val);
             break;
         case DT_NEEDED:
+        {
             char *sym_name;
             if ((sym_name = elf_strptr(sElf, sect_header->sh_link, elf_dyn_symbol->d_un.d_val)) == NULL)
             {
@@ -345,6 +346,7 @@ static void print_dyn_value(Elf *sElf, GElf_Shdr *sect_header, GElf_Dyn * elf_dy
 
             fprintf(out, "Shared library: [%s]", sym_name);
             break;
+        }
         default:
             fprintf(out, "0x%lx", elf_dyn_symbol->d_un.d_val);
             break;
@@ -365,7 +367,7 @@ void info_sect_dynamic(Elf *sElf, Elf_Scn * sect, GElf_Shdr *sect_header, const 
 
         fprintf(out, "%-19s %-18s %s\n", " Tag", "Type", "Name / Value");
         GElf_Dyn elf_dyn_symbol;
-        for (int idx = 0; idx < (sect_header->sh_size / sect_header->sh_entsize); idx++)
+        for (size_t idx = 0; idx < (sect_header->sh_size / sect_header->sh_entsize); idx++)
         {
             if (gelf_getdyn(elf_data, idx, &elf_dyn_symbol) == NULL)
             {
@@ -404,7 +406,7 @@ static void info_sect_strtab(Elf *sElf, Elf_Scn * elf_sect, GElf_Shdr *sect_head
         }
 
         get_elf_data_struct(elf_data, out);
-        dump_sect_strings(elf_data, sect_header->sh_addr, out);
+        dump_sect_strings(elf_data, out);
 
         if (dump_data == true)
         {
@@ -490,7 +492,7 @@ void efb_get_section_content(Elf *sElf, const int section_idx, FILE * out)
             errx(EXIT_FAILURE, "getshdr() failed: %s.", elf_errmsg(-1));
         }
 
-        if (elf_ndxscn(sect) == section_idx)
+        if (elf_ndxscn(sect) == (size_t)section_idx)
         {
             found = true;
             fprintf(out, "Section %jd\n", (uintmax_t)elf_ndxscn(sect));

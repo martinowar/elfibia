@@ -63,7 +63,7 @@ void efb_get_segment_content(Elf *sElf, FILE * out)
         exit(EXIT_FAILURE);
     }
 
-    for (int idx = 0; idx < seg_count; idx++)
+    for (size_t idx = 0; idx < seg_count; idx++)
     {
         if (gelf_getphdr(sElf, idx, &prg_hdr) != &prg_hdr)
         {
@@ -71,7 +71,7 @@ void efb_get_segment_content(Elf *sElf, FILE * out)
             exit(EXIT_FAILURE);
         }
 
-        fprintf(out, "Segment %d\n", idx);
+        fprintf(out, "Segment %zu\n", idx);
         fprintf(out, "  p_type:   %s\n", get_seg_type(prg_hdr.p_type));
         fprintf(out, "  p_offset: %ld\n", prg_hdr.p_offset);
 
