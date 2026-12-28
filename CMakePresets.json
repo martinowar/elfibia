@@ -1,101 +1,42 @@
 {
-    "version": 6,
+    "version": 3,
     "configurePresets": [
         {
-            "name": "common-preset",
+            "name": "base",
             "hidden": true,
             "generator": "Ninja",
-            "binaryDir": "build/${presetName}"
+            "binaryDir": "build/${presetName}",
+            "cacheVariables": { "CMAKE_C_COMPILER": "gcc" }
         },
         {
             "name": "debug",
-            "displayName": "Debug",
-            "inherits": "common-preset",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Debug"
-            }
+            "displayName": "Debug (gcc)",
+            "inherits": "base",
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
         },
         {
             "name": "release",
-            "displayName": "Release",
-            "inherits": "common-preset",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release"
-            }
-        },
-        {
-            "name": "debug-gcc",
-            "displayName": "Debug",
-            "inherits": "debug",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Debug",
-                "CMAKE_C_COMPILER": "gcc"
-            }
-        },
-        {
-            "name": "release-gcc",
-            "displayName": "Release",
-            "inherits": "release",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release",
-                "CMAKE_C_COMPILER": "gcc"
-            }
+            "displayName": "Release (gcc)",
+            "inherits": "base",
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
         },
         {
             "name": "debug-clang",
-            "displayName": "Debug",
+            "displayName": "Debug (clang)",
             "inherits": "debug",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Debug",
-                "CMAKE_C_COMPILER": "clang"
-            }
+            "cacheVariables": { "CMAKE_C_COMPILER": "clang" }
         },
         {
             "name": "release-clang",
-            "displayName": "Release",
+            "displayName": "Release (clang)",
             "inherits": "release",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release",
-                "CMAKE_C_COMPILER": "clang"
-            }
+            "cacheVariables": { "CMAKE_C_COMPILER": "clang" }
         }
     ],
     "buildPresets": [
-        {
-            "name": "debug",
-            "displayName": "App Debug Build",
-            "configurePreset": "debug",
-            "configuration": "Debug"
-        },
-        {
-            "name": "release",
-            "displayName": "App Release Build",
-            "configurePreset": "release",
-            "configuration": "Release"
-        },
-        {
-            "name": "debug-gcc",
-            "displayName": "App Debug Build",
-            "configurePreset": "debug-gcc",
-            "configuration": "Debug"
-        },
-        {
-            "name": "release-gcc",
-            "displayName": "App Release Build",
-            "configurePreset": "release-gcc",
-            "configuration": "Release"
-        },
-        {
-            "name": "debug-clang",
-            "displayName": "App Debug Build",
-            "configurePreset": "debug-clang",
-            "configuration": "Debug"
-        },
-        {
-            "name": "release-clang",
-            "displayName": "App Release Build",
-            "configurePreset": "release-clang",
-            "configuration": "Release"
-        }
+        { "name": "debug", "configurePreset": "debug" },
+        { "name": "release", "configurePreset": "release" },
+        { "name": "debug-clang", "configurePreset": "debug-clang" },
+        { "name": "release-clang", "configurePreset": "release-clang" }
     ]
 }
