@@ -23,9 +23,9 @@ static size_t get_secthdr_strtbl_idx(Elf *sElf)
     return sect_hdr_strtbl_idx;
 }
 
-static void get_secthdr_struct(GElf_Shdr *elfShdr, char * out_buffer)
+static void get_secthdr_struct(GElf_Shdr *elfShdr, FILE * out)
 {
-    sprintf(&out_buffer[strlen(out_buffer)],
+    fprintf(out,
         "sh_addr      = %lx\n"
         "sh_addralign = %ld\n"
         "sh_entsize   = %ld\n"
@@ -41,9 +41,9 @@ static void get_secthdr_struct(GElf_Shdr *elfShdr, char * out_buffer)
         elfShdr->sh_name, elfShdr->sh_offset, elfShdr->sh_size, elfShdr->sh_type);
 }
 
-static void get_elf_data_struct(Elf_Data *elf_data, char * out_buffer)
+static void get_elf_data_struct(Elf_Data *elf_data, FILE * out)
 {
-    sprintf(&out_buffer[strlen(out_buffer)],
+    fprintf(out,
         "d_buf     = %p\n"
         "d_type    = %d\n"
         "d_version = %d\n"
@@ -54,7 +54,7 @@ static void get_elf_data_struct(Elf_Data *elf_data, char * out_buffer)
         elf_data->d_size, elf_data->d_off, elf_data->d_align);
 }
 
-static void dump_sect_data(Elf_Data *elf_data, GElf_Addr sect_addr, char * out_buffer)
+static void dump_sect_data(Elf_Data *elf_data, GElf_Addr sect_addr, FILE * out)
 {
     size_t data_index = 0;
     size_t row_index = 0;
@@ -86,25 +86,25 @@ static void dump_sect_data(Elf_Data *elf_data, GElf_Addr sect_addr, char * out_b
                 int buf_padding = BUF_HEX_SIZE - buf_hex_index;
 
                 // TODO it should be 32 and 64 bit compatible (depending on the sect_addr type)
-                sprintf(&out_buffer[strlen(out_buffer)], "  0x%08lx %*s%s\n", sect_addr + data_index - row_index, -buf_padding, buf_hex, buf_char);
+                fprintf(out, "  0x%08lx %*s%s\n", sect_addr + data_index - row_index, -buf_padding, buf_hex, buf_char);
                 row_index = 0;
             }
         }
     }
     else
     {
-        sprintf(&out_buffer[strlen(out_buffer)], "The section has no data to dump.\n");
+        fprintf(out, "The section has no data to dump.\n");
     }
 }
 
-static void dump_sect_strings(Elf_Data *elf_data, GElf_Addr sect_addr, char * out_buffer)
+static void dump_sect_strings(Elf_Data *elf_data, GElf_Addr sect_addr, FILE * out)
 {
     const char *ptr_data = elf_data->d_buf;
     size_t data_index = 0;
 
     if ((*ptr_data == 0) && (elf_data->d_size > 0))
     {
-        sprintf(&out_buffer[strlen(out_buffer)], "  [%6d]  %s\n", 0, "(empty string)");
+        fprintf(out, "  [%6d]  %s\n", 0, "(empty string)");
         ptr_data++;
         data_index++;
     }
@@ -112,7 +112,7 @@ static void dump_sect_strings(Elf_Data *elf_data, GElf_Addr sect_addr, char * ou
     while (ptr_data < ((char *)elf_data->d_buf + elf_data->d_size))
     {
         size_t str_size = strlen(ptr_data) + 1;
-        sprintf(&out_buffer[strlen(out_buffer)], "  [%6ld]  %s\n", data_index, ptr_data);
+        fprintf(out, "  [%6ld]  %s\n", data_index, ptr_data);
         ptr_data += str_size;
         data_index += str_size;
     }
@@ -338,11 +338,11 @@ char * get_dyn_symbol_val(Elf *sElf, GElf_Shdr *sect_header, GElf_Dyn * elf_dyn_
     return sym_val;
 }
 
-void info_sect_dynamic(Elf *sElf, Elf_Scn * sect, GElf_Shdr *sect_header, const bool dump_data, char * out_buffer)
+void info_sect_dynamic(Elf *sElf, Elf_Scn * sect, GElf_Shdr *sect_header, const bool dump_data, FILE * out)
 {
     if (sect_header->sh_type == SHT_DYNAMIC)
     {
-        get_secthdr_struct(sect_header, out_buffer);
+        get_secthdr_struct(sect_header, out);
 
         Elf_Data *elf_data = NULL;
         if ((elf_data = elf_getdata(sect, elf_data)) == NULL)
@@ -364,7 +364,7 @@ void info_sect_dynamic(Elf *sElf, Elf_Scn * sect, GElf_Shdr *sect_header, const 
                 // TODO check if the size is enough
                 // Add a guard condition
                 char sym_val[100] = { "<unknown>" };
-                sprintf(&out_buffer[strlen(out_buffer)], " 0x%016lx %-18s %s\n",
+                fprintf(out, " 0x%016lx %-18s %s\n",
                         elf_dyn_symbol.d_tag,
                         get_dynamic_type(elf_dyn_symbol.d_tag),
                         get_dyn_symbol_val(sElf, sect_header, &elf_dyn_symbol, sym_val));
@@ -373,20 +373,20 @@ void info_sect_dynamic(Elf *sElf, Elf_Scn * sect, GElf_Shdr *sect_header, const 
 
         putchar('\n');
 
-        get_elf_data_struct(elf_data, out_buffer);
+        get_elf_data_struct(elf_data, out);
 
         if (dump_data == true)
         {
-            dump_sect_data(elf_data, sect_header->sh_addr, out_buffer);
+            dump_sect_data(elf_data, sect_header->sh_addr, out);
         }
     }
 }
 
-static void info_sect_strtab(Elf_Scn * elf_sect, GElf_Shdr *sect_header, const bool dump_data, char * out_buffer)
+static void info_sect_strtab(Elf_Scn * elf_sect, GElf_Shdr *sect_header, const bool dump_data, FILE * out)
 {
     if (sect_header->sh_type == SHT_STRTAB)
     {
-        get_secthdr_struct(sect_header, out_buffer);
+        get_secthdr_struct(sect_header, out);
 
         Elf_Data *elf_data = NULL;
         if ((elf_data = elf_getdata(elf_sect, elf_data)) == NULL)
@@ -394,12 +394,12 @@ static void info_sect_strtab(Elf_Scn * elf_sect, GElf_Shdr *sect_header, const b
             errx(EXIT_FAILURE, "elf_getdata() failed: %s.", elf_errmsg(-1));
         }
 
-        get_elf_data_struct(elf_data, out_buffer);
-        dump_sect_strings(elf_data, sect_header->sh_addr, out_buffer);
+        get_elf_data_struct(elf_data, out);
+        dump_sect_strings(elf_data, sect_header->sh_addr, out);
 
         if (dump_data == true)
         {
-            dump_sect_data(elf_data, sect_header->sh_addr, out_buffer);
+            dump_sect_data(elf_data, sect_header->sh_addr, out);
         }
     }
 }
@@ -446,9 +446,10 @@ size_t efb_get_sect_count(Elf *sElf)
     return section_count;
 }
 
-void efb_get_section_content(Elf *sElf, const int section_idx, char * out_buffer)
+void efb_get_section_content(Elf *sElf, const int section_idx, FILE * out)
 {
     Elf_Scn *sect = NULL;
+    bool found = false;
 
     while ((sect = elf_nextscn(sElf, sect)) != NULL)
     {
@@ -460,17 +461,18 @@ void efb_get_section_content(Elf *sElf, const int section_idx, char * out_buffer
 
         if (elf_ndxscn(sect) == section_idx)
         {
-            sprintf(out_buffer, "Section %jd\n", (uintmax_t)elf_ndxscn(sect));
+            found = true;
+            fprintf(out, "Section %jd\n", (uintmax_t)elf_ndxscn(sect));
             switch (sect_header.sh_type)
             {
             case SHT_DYNAMIC:
-                info_sect_dynamic(sElf, sect, &sect_header, true, out_buffer);
+                info_sect_dynamic(sElf, sect, &sect_header, true, out);
                 break;
             case SHT_STRTAB:
-                info_sect_strtab(sect, &sect_header, true, out_buffer);
+                info_sect_strtab(sect, &sect_header, true, out);
                 break;
             default:
-                get_secthdr_struct(&sect_header, out_buffer);
+                get_secthdr_struct(&sect_header, out);
 
                 Elf_Data *elf_data = NULL;
                 if ((elf_data = elf_getdata(sect, elf_data)) == NULL)
@@ -478,16 +480,16 @@ void efb_get_section_content(Elf *sElf, const int section_idx, char * out_buffer
                     errx(EXIT_FAILURE, "elf_getdata() failed: %s.", elf_errmsg(-1));
                 }
 
-                get_elf_data_struct(elf_data, out_buffer);
+                get_elf_data_struct(elf_data, out);
 
-                dump_sect_data(elf_data, sect_header.sh_addr, out_buffer);
+                dump_sect_data(elf_data, sect_header.sh_addr, out);
                 break;
             }
         }
     }
 
-    if (strlen(out_buffer) == 0)
+    if (!found)
     {
-        sprintf(out_buffer, "Section %jd\n(empty)", (uintmax_t)elf_ndxscn(sect));
+        fprintf(out, "Section %d\n(empty)", section_idx);
     }
 }
