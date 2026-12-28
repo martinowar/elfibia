@@ -4,6 +4,7 @@
 #include <menu.h>
 #include <stdlib.h>
 #include <string.h>
+#include <term.h>
 
 #define STATUS_LINE_HEIGHT 1
 
@@ -49,6 +50,11 @@ static void init_view(efb_draw_context *draw_ctx, item_data *it_data, const int 
     draw_ctx->it_data = it_data;
     draw_ctx->menu_items_count = menu_items_count;
     initscr();
+
+    // Scrolling a region moves whole terminal rows, including the menu, which
+    // then has to be painted again. Without this capability ncurses only
+    // rewrites the characters which have changed.
+    change_scroll_region = NULL;
     cbreak();
     noecho();
     keypad(stdscr, TRUE);
@@ -242,6 +248,20 @@ void efb_draw_view(item_data *it_data, const int menu_items_count)
                 }
                 redraw_content_view(&efb_draw_ctx);
                 break;
+            case 'g': // jump to the first line
+            {
+                const int last = efb_draw_ctx.content_row_count - CONTENT_HEIGHT;
+                efb_draw_ctx.content_top_row = 0;
+                redraw_content_view(&efb_draw_ctx);
+                break;
+            }
+            case 'G': // jump to the end
+            {
+                const int last = efb_draw_ctx.content_row_count - CONTENT_HEIGHT;
+                efb_draw_ctx.content_top_row = last > 0 ? last : 0;
+                redraw_content_view(&efb_draw_ctx);
+                break;
+            }
             case KEY_DOWN:
                 process_key_press(&efb_draw_ctx, REQ_DOWN_ITEM);
                 break;
