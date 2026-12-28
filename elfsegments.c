@@ -52,7 +52,7 @@ static char * get_seg_type(size_t seg_type)
     }
 }
 
-void efb_get_segment_content(Elf *sElf, char * out_buffer)
+void efb_get_segment_content(Elf *sElf, FILE * out)
 {
     size_t seg_count;
     GElf_Phdr prg_hdr;
@@ -71,31 +71,31 @@ void efb_get_segment_content(Elf *sElf, char * out_buffer)
             exit(EXIT_FAILURE);
         }
 
-        sprintf(&out_buffer[strlen(out_buffer)], "Segment %d\n", idx);
-        sprintf(&out_buffer[strlen(out_buffer)], "  p_type:   %s\n", get_seg_type(prg_hdr.p_type));
-        sprintf(&out_buffer[strlen(out_buffer)], "  p_offset: %ld\n", prg_hdr.p_offset);
+        fprintf(out, "Segment %d\n", idx);
+        fprintf(out, "  p_type:   %s\n", get_seg_type(prg_hdr.p_type));
+        fprintf(out, "  p_offset: %ld\n", prg_hdr.p_offset);
 
-        sprintf(&out_buffer[strlen(out_buffer)], "  p_align:  %ld\n", prg_hdr.p_align);
-        sprintf(&out_buffer[strlen(out_buffer)], "  p_filesz: %ld\n", prg_hdr.p_filesz);
+        fprintf(out, "  p_align:  %ld\n", prg_hdr.p_align);
+        fprintf(out, "  p_filesz: %ld\n", prg_hdr.p_filesz);
 
-        sprintf(&out_buffer[strlen(out_buffer)], "  p_flags:  0x%x", prg_hdr.p_flags);
-        sprintf(&out_buffer[strlen(out_buffer)], " [");
+        fprintf(out, "  p_flags:  0x%x", prg_hdr.p_flags);
+        fprintf(out, " [");
         if (prg_hdr.p_flags & PF_X)
         {
-            sprintf(&out_buffer[strlen(out_buffer)], " execute");
+            fprintf(out, " execute");
         }
         if (prg_hdr.p_flags & PF_R)
         {
-            sprintf(&out_buffer[strlen(out_buffer)], " read");
+            fprintf(out, " read");
         }
         if (prg_hdr.p_flags & PF_W)
         {
-            sprintf(&out_buffer[strlen(out_buffer)], " write");
+            fprintf(out, " write");
         }
-        sprintf(&out_buffer[strlen(out_buffer)], " ]\n");
+        fprintf(out, " ]\n");
 
-        sprintf(&out_buffer[strlen(out_buffer)], "  p_memsz:  %ld\n", prg_hdr.p_memsz);
-        sprintf(&out_buffer[strlen(out_buffer)], "  p_paddr:  0x%lx\n", prg_hdr.p_paddr);
-        sprintf(&out_buffer[strlen(out_buffer)], "  p_vaddr:  0x%lx\n\n", prg_hdr.p_vaddr);
+        fprintf(out, "  p_memsz:  %ld\n", prg_hdr.p_memsz);
+        fprintf(out, "  p_paddr:  0x%lx\n", prg_hdr.p_paddr);
+        fprintf(out, "  p_vaddr:  0x%lx\n\n", prg_hdr.p_vaddr);
     }
 }

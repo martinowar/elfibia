@@ -128,7 +128,7 @@ static char * get_machine(const int machine)
     }
 }
 
-void efb_get_elf_header(Elf * sElf, char * out_buffer)
+void efb_get_elf_header(Elf * sElf, FILE * out)
 {
     int elf_class;
     char * elf_ident;
@@ -140,7 +140,7 @@ void efb_get_elf_header(Elf * sElf, char * out_buffer)
         exit(EXIT_FAILURE);
     }
 
-    sprintf(&out_buffer[strlen(out_buffer)], "ELF Header:\n");
+    fprintf(out, "ELF Header:\n");
 
     if ((elf_ident = elf_getident(sElf, NULL)) == NULL)
     {
@@ -148,14 +148,14 @@ void efb_get_elf_header(Elf * sElf, char * out_buffer)
         exit(EXIT_FAILURE);
     }
 
-    sprintf(&out_buffer[strlen(out_buffer)], "  Magic:                             ");
+    fprintf(out, "  Magic:                             ");
 
     for (int idx = 0; idx < EI_NIDENT; idx++)
     {
-        sprintf(&out_buffer[strlen(out_buffer)], "%02X ", elf_ident[idx]);
+        fprintf(out, "%02X ", elf_ident[idx]);
     }
 
-    sprintf(&out_buffer[strlen(out_buffer)], "\n");
+    fprintf(out, "\n");
 
     if ((elf_class = gelf_getclass(sElf)) == ELFCLASSNONE)
     {
@@ -163,23 +163,23 @@ void efb_get_elf_header(Elf * sElf, char * out_buffer)
         exit(EXIT_FAILURE);
     }
 
-    sprintf(&out_buffer[strlen(out_buffer)], "  Class:                             ELF%d\n", elf_class == ELFCLASS32 ? 32 : 64);
+    fprintf(out, "  Class:                             ELF%d\n", elf_class == ELFCLASS32 ? 32 : 64);
 
-    sprintf(&out_buffer[strlen(out_buffer)], "  Data:                              %s\n", get_elf_data(elf_ident[EI_DATA]));
-    sprintf(&out_buffer[strlen(out_buffer)], "  Version:                           %s\n", get_elf_version(elf_ident[EI_VERSION]));
-    sprintf(&out_buffer[strlen(out_buffer)], "  OS/ABI:                            %s\n", get_elf_ssabi(elf_ident[EI_OSABI]));
-    sprintf(&out_buffer[strlen(out_buffer)], "  ABI Version:                       %d\n", elf_ident[EI_ABIVERSION]);
-    sprintf(&out_buffer[strlen(out_buffer)], "  Type:                              %s\n", get_elf_type(elf_hdr.e_type));
-    sprintf(&out_buffer[strlen(out_buffer)], "  Machine:                           %s\n", get_machine(elf_hdr.e_machine));
-    sprintf(&out_buffer[strlen(out_buffer)], "  Version:                           0x%x\n", elf_hdr.e_version);
-    sprintf(&out_buffer[strlen(out_buffer)], "  Entry point address:               0x%lx\n", elf_hdr.e_entry);
-    sprintf(&out_buffer[strlen(out_buffer)], "  Start of program headers:          %lu (bytes into file)\n", elf_hdr.e_phoff);
-    sprintf(&out_buffer[strlen(out_buffer)], "  Start of section headers:          %lu (bytes into file)\n", elf_hdr.e_shoff);
-    sprintf(&out_buffer[strlen(out_buffer)], "  Flags:                             0x%x\n", elf_hdr.e_flags);
-    sprintf(&out_buffer[strlen(out_buffer)], "  Size of this header:               %d (bytes)\n", elf_hdr.e_ehsize);
-    sprintf(&out_buffer[strlen(out_buffer)], "  Size of program headers:           %d (bytes)\n", elf_hdr.e_phentsize);
-    sprintf(&out_buffer[strlen(out_buffer)], "  Number of program headers:         %d\n", elf_hdr.e_phnum);
-    sprintf(&out_buffer[strlen(out_buffer)], "  Size of section headers:           %d (bytes)\n", elf_hdr.e_shentsize);
-    sprintf(&out_buffer[strlen(out_buffer)], "  Number of section headers:         %d\n", elf_hdr.e_shnum);
-    sprintf(&out_buffer[strlen(out_buffer)], "  Section header string table index: %d\n", elf_hdr.e_shstrndx);
+    fprintf(out, "  Data:                              %s\n", get_elf_data(elf_ident[EI_DATA]));
+    fprintf(out, "  Version:                           %s\n", get_elf_version(elf_ident[EI_VERSION]));
+    fprintf(out, "  OS/ABI:                            %s\n", get_elf_ssabi(elf_ident[EI_OSABI]));
+    fprintf(out, "  ABI Version:                       %d\n", elf_ident[EI_ABIVERSION]);
+    fprintf(out, "  Type:                              %s\n", get_elf_type(elf_hdr.e_type));
+    fprintf(out, "  Machine:                           %s\n", get_machine(elf_hdr.e_machine));
+    fprintf(out, "  Version:                           0x%x\n", elf_hdr.e_version);
+    fprintf(out, "  Entry point address:               0x%lx\n", elf_hdr.e_entry);
+    fprintf(out, "  Start of program headers:          %lu (bytes into file)\n", elf_hdr.e_phoff);
+    fprintf(out, "  Start of section headers:          %lu (bytes into file)\n", elf_hdr.e_shoff);
+    fprintf(out, "  Flags:                             0x%x\n", elf_hdr.e_flags);
+    fprintf(out, "  Size of this header:               %d (bytes)\n", elf_hdr.e_ehsize);
+    fprintf(out, "  Size of program headers:           %d (bytes)\n", elf_hdr.e_phentsize);
+    fprintf(out, "  Number of program headers:         %d\n", elf_hdr.e_phnum);
+    fprintf(out, "  Size of section headers:           %d (bytes)\n", elf_hdr.e_shentsize);
+    fprintf(out, "  Number of section headers:         %d\n", elf_hdr.e_shnum);
+    fprintf(out, "  Section header string table index: %d\n", elf_hdr.e_shstrndx);
 }

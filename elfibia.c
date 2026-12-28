@@ -11,9 +11,7 @@
 #define MENU_IDX_SECTIONS_SUMMARY 2
 #define MENU_IDX_FIRST_SECTION (MENU_IDX_SECTIONS_SUMMARY + 1)
 
-// TODO Use a dynamic buffer
-#define CONTENT_BUF_SIZE 5000000
-static char content_buf[CONTENT_BUF_SIZE];
+static char *content_buf = NULL;
 
 typedef struct
 {
@@ -62,24 +60,41 @@ static void efb_init(efb_context *efb_ctx, int argc, char **argv)
 
 char * efb_get_menu_item_content(const int menu_item_idx)
 {
-    content_buf[0] = '\0';
+    size_t content_size = 0;
+
+    free(content_buf);
+    content_buf = NULL;
+
+    // The stream grows the buffer as needed
+    FILE *out = open_memstream(&content_buf, &content_size);
+    if (out == NULL)
+    {
+        return "open_memstream() failed";
+    }
 
     if (menu_item_idx == MENU_IDX_ELF_HEADER)
     {
-        efb_get_elf_header(efb_ctx.sElf, content_buf);
+        efb_get_elf_header(efb_ctx.sElf, out);
     }
     else if (menu_item_idx == MENU_IDX_SEGMENTS_SUMMARY)
     {
-        efb_get_segment_content(efb_ctx.sElf, content_buf);
+        efb_get_segment_content(efb_ctx.sElf, out);
     }
     else if (menu_item_idx == MENU_IDX_SECTIONS_SUMMARY)
     {
         // TODO
+        fclose(out);
         return "FIX ME: return a sections' summary";
     }
     else
     {
-        efb_get_section_content(efb_ctx.sElf, menu_item_idx - MENU_IDX_FIRST_SECTION, content_buf);
+        efb_get_section_content(efb_ctx.sElf, menu_item_idx - MENU_IDX_FIRST_SECTION, out);
+    }
+
+    // content_buf is complete only after the stream is closed
+    if (fclose(out) != 0)
+    {
+        return "fclose() failed";
     }
 
     return content_buf;
@@ -93,6 +108,7 @@ static void efb_close(efb_context *efb_ctx)
     }
 
     close(efb_ctx->elf_file_desc);
+    free(content_buf);
 
     if (efb_ctx->main_menu_data != NULL)
     {

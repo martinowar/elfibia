@@ -17,10 +17,10 @@ void efb_draw_view(item_data *it_data, const int menu_items_count);
 
 char * efb_get_menu_item_content(const int menu_item_idx);
 
-void efb_get_section_content(Elf *sElf, const int section_idx, char * out_buffer);
+void efb_get_section_content(Elf *sElf, const int section_idx, FILE * out);
 
-void efb_get_elf_header(Elf * sElf, char * out_buffer);
+void efb_get_elf_header(Elf * sElf, FILE * out);
 
-void efb_get_segment_content(Elf *sElf, char * out_buffer);
+void efb_get_segment_content(Elf *sElf, FILE * out);
 
 #endif // ELFIBIA_H_INCLUDED
