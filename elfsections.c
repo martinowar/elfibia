@@ -250,75 +250,75 @@ char * get_dynamic_type(const long int dyn_type)
     }
 }
 
-char * get_dyn_symbol_val(Elf *sElf, GElf_Shdr *sect_header, GElf_Dyn * elf_dyn_symbol, char * sym_val)
+static void print_dyn_value(Elf *sElf, GElf_Shdr *sect_header, GElf_Dyn * elf_dyn_symbol, FILE * out)
 {
     switch (elf_dyn_symbol->d_tag)
     {
         case DT_INIT:
-            sprintf(sym_val, "0x%lx", elf_dyn_symbol->d_un.d_val);
+            fprintf(out, "0x%lx", elf_dyn_symbol->d_un.d_val);
             break;
         case DT_FINI:
-            sprintf(sym_val, "0x%lx", elf_dyn_symbol->d_un.d_val);
+            fprintf(out, "0x%lx", elf_dyn_symbol->d_un.d_val);
             break;
         case DT_INIT_ARRAY:
-            sprintf(sym_val, "0x%lx", elf_dyn_symbol->d_un.d_val);
+            fprintf(out, "0x%lx", elf_dyn_symbol->d_un.d_val);
             break;
         case DT_INIT_ARRAYSZ:
-            sprintf(sym_val, "%ld (bytes)", elf_dyn_symbol->d_un.d_val);
+            fprintf(out, "%ld (bytes)", elf_dyn_symbol->d_un.d_val);
             break;
         case DT_FINI_ARRAY:
-            sprintf(sym_val, "0x%lx", elf_dyn_symbol->d_un.d_val);
+            fprintf(out, "0x%lx", elf_dyn_symbol->d_un.d_val);
             break;
         case DT_FINI_ARRAYSZ:
-            sprintf(sym_val, "%ld (bytes)", elf_dyn_symbol->d_un.d_val);
+            fprintf(out, "%ld (bytes)", elf_dyn_symbol->d_un.d_val);
             break;
         case DT_GNU_HASH:
-            sprintf(sym_val, "0x%lx", elf_dyn_symbol->d_un.d_val);
+            fprintf(out, "0x%lx", elf_dyn_symbol->d_un.d_val);
             break;
         case DT_PLTREL:
-            sprintf(sym_val, "%s", get_dynamic_type(elf_dyn_symbol->d_un.d_val));
+            fprintf(out, "%s", get_dynamic_type(elf_dyn_symbol->d_un.d_val));
             break;
         case DT_STRTAB:
-            sprintf(sym_val, "0x%lx", elf_dyn_symbol->d_un.d_val);
+            fprintf(out, "0x%lx", elf_dyn_symbol->d_un.d_val);
             break;
         case DT_SYMTAB:
-            sprintf(sym_val, "0x%lx", elf_dyn_symbol->d_un.d_val);
+            fprintf(out, "0x%lx", elf_dyn_symbol->d_un.d_val);
             break;
         case DT_STRSZ:
-            sprintf(sym_val, "%ld (bytes)", elf_dyn_symbol->d_un.d_val);
+            fprintf(out, "%ld (bytes)", elf_dyn_symbol->d_un.d_val);
             break;
         case DT_SYMENT:
-            sprintf(sym_val, "%ld (bytes)", elf_dyn_symbol->d_un.d_val);
+            fprintf(out, "%ld (bytes)", elf_dyn_symbol->d_un.d_val);
             break;
         case DT_DEBUG:
-            sprintf(sym_val, "0x%lx", elf_dyn_symbol->d_un.d_val);
+            fprintf(out, "0x%lx", elf_dyn_symbol->d_un.d_val);
             break;
         case DT_PLTGOT:
-            sprintf(sym_val, "0x%lx", elf_dyn_symbol->d_un.d_val);
+            fprintf(out, "0x%lx", elf_dyn_symbol->d_un.d_val);
             break;
         case DT_PLTRELSZ:
-            sprintf(sym_val, "%ld (bytes)", elf_dyn_symbol->d_un.d_val);
+            fprintf(out, "%ld (bytes)", elf_dyn_symbol->d_un.d_val);
             break;
         case DT_JMPREL:
-            sprintf(sym_val, "0x%lx", elf_dyn_symbol->d_un.d_val);
+            fprintf(out, "0x%lx", elf_dyn_symbol->d_un.d_val);
             break;
         case DT_RELA:
-            sprintf(sym_val, "0x%lx", elf_dyn_symbol->d_un.d_val);
+            fprintf(out, "0x%lx", elf_dyn_symbol->d_un.d_val);
             break;
         case DT_RELASZ:
-            sprintf(sym_val, "%ld (bytes)", elf_dyn_symbol->d_un.d_val);
+            fprintf(out, "%ld (bytes)", elf_dyn_symbol->d_un.d_val);
             break;
         case DT_RELAENT:
-            sprintf(sym_val, "%ld (bytes)", elf_dyn_symbol->d_un.d_val);
+            fprintf(out, "%ld (bytes)", elf_dyn_symbol->d_un.d_val);
             break;
         case DT_VERNEED:
-            sprintf(sym_val, "0x%lx", elf_dyn_symbol->d_un.d_val);
+            fprintf(out, "0x%lx", elf_dyn_symbol->d_un.d_val);
             break;
         case DT_VERNEEDNUM:
-            sprintf(sym_val, "%ld", elf_dyn_symbol->d_un.d_val);
+            fprintf(out, "%ld", elf_dyn_symbol->d_un.d_val);
             break;
         case DT_VERSYM:
-            sprintf(sym_val, "0x%lx", elf_dyn_symbol->d_un.d_val);
+            fprintf(out, "0x%lx", elf_dyn_symbol->d_un.d_val);
             break;
         case DT_NEEDED:
             char *sym_name;
@@ -327,15 +327,12 @@ char * get_dyn_symbol_val(Elf *sElf, GElf_Shdr *sect_header, GElf_Dyn * elf_dyn_
                 errx(EXIT_FAILURE, "elf_strptr() failed: %s.", elf_errmsg(-1));
             }
 
-            sprintf(sym_val, "Shared library: [%s]", sym_name);
+            fprintf(out, "Shared library: [%s]", sym_name);
             break;
         default:
-            // Empty
+            fprintf(out, "0x%lx", elf_dyn_symbol->d_un.d_val);
             break;
-
     }
-
-    return sym_val;
 }
 
 void info_sect_dynamic(Elf *sElf, Elf_Scn * sect, GElf_Shdr *sect_header, const bool dump_data, FILE * out)
@@ -350,7 +347,7 @@ void info_sect_dynamic(Elf *sElf, Elf_Scn * sect, GElf_Shdr *sect_header, const 
             errx(EXIT_FAILURE, "elf_getdata() failed: %s.", elf_errmsg(-1));
         }
 
-        printf("%-19s %-18s %s\n", " Tag", "Type", "Name / Value");
+        fprintf(out, "%-19s %-18s %s\n", " Tag", "Type", "Name / Value");
         GElf_Dyn elf_dyn_symbol;
         for (int idx = 0; idx < (sect_header->sh_size / sect_header->sh_entsize); idx++)
         {
@@ -361,17 +358,13 @@ void info_sect_dynamic(Elf *sElf, Elf_Scn * sect, GElf_Shdr *sect_header, const 
 
             if (elf_dyn_symbol.d_tag != DT_NULL)
             {
-                // TODO check if the size is enough
-                // Add a guard condition
-                char sym_val[100] = { "<unknown>" };
-                fprintf(out, " 0x%016lx %-18s %s\n",
-                        elf_dyn_symbol.d_tag,
-                        get_dynamic_type(elf_dyn_symbol.d_tag),
-                        get_dyn_symbol_val(sElf, sect_header, &elf_dyn_symbol, sym_val));
+                fprintf(out, " 0x%016lx %-18s ", elf_dyn_symbol.d_tag, get_dynamic_type(elf_dyn_symbol.d_tag));
+                print_dyn_value(sElf, sect_header, &elf_dyn_symbol, out);
+                fputc('\n', out);
             }
         }
 
-        putchar('\n');
+        fputc('\n', out);
 
         get_elf_data_struct(elf_data, out);
 
