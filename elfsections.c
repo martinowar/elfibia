@@ -268,8 +268,63 @@ char * get_dynamic_type(const long int dyn_type)
             return "VERNEED";
         case DT_VERSYM:
             return "VERSYM";
+        case DT_RELACOUNT:
+            return "RELACOUNT";
+        case DT_RELCOUNT:
+            return "RELCOUNT";
+        case DT_FLAGS_1:
+            return "FLAGS_1";
+        case DT_VERDEF:
+            return "VERDEF";
+        case DT_VERDEFNUM:
+            return "VERDEFNUM";
+        case DT_RELRSZ:
+            return "RELRSZ";
+        case DT_RELR:
+            return "RELR";
+        case DT_RELRENT:
+            return "RELRENT";
+        case DT_TLSDESC_PLT:
+            return "TLSDESC_PLT";
+        case DT_TLSDESC_GOT:
+            return "TLSDESC_GOT";
         default:
             return "<unknown>";
+    }
+}
+
+typedef struct
+{
+    unsigned long bit;
+    const char *name;
+} flag_name;
+
+static const flag_name dyn_flags[] = {
+    {DF_ORIGIN, "ORIGIN"}, {DF_SYMBOLIC, "SYMBOLIC"}, {DF_TEXTREL, "TEXTREL"},
+    {DF_BIND_NOW, "BIND_NOW"}, {DF_STATIC_TLS, "STATIC_TLS"}, {0, NULL}
+};
+
+static const flag_name dyn_flags_1[] = {
+    {DF_1_NOW, "NOW"}, {DF_1_GLOBAL, "GLOBAL"}, {DF_1_NODELETE, "NODELETE"},
+    {DF_1_INITFIRST, "INITFIRST"}, {DF_1_NOOPEN, "NOOPEN"}, {DF_1_ORIGIN, "ORIGIN"},
+    {DF_1_INTERPOSE, "INTERPOSE"}, {DF_1_NODEFLIB, "NODEFLIB"}, {DF_1_PIE, "PIE"}, {0, NULL}
+};
+
+// Print the names of the set bits, and the remaining bits as a number
+static void print_flags(unsigned long value, const flag_name *flags, FILE * out)
+{
+    for (; flags->name != NULL; flags++)
+    {
+        if (value & flags->bit)
+        {
+            fprintf(out, "%s ", flags->name);
+            value &= ~flags->bit;
+        }
+    }
+
+    if (value != 0)
+    {
+        fprintf(out, "0x%lx", value);
     }
 }
 
@@ -343,6 +398,29 @@ static void print_dyn_value(Elf *sElf, GElf_Shdr *sect_header, GElf_Dyn * elf_dy
         case DT_VERSYM:
             fprintf(out, "0x%lx", elf_dyn_symbol->d_un.d_val);
             break;
+        case DT_FLAGS:
+            print_flags(elf_dyn_symbol->d_un.d_val, dyn_flags, out);
+            break;
+        case DT_FLAGS_1:
+            print_flags(elf_dyn_symbol->d_un.d_val, dyn_flags_1, out);
+            break;
+        case DT_RELACOUNT:
+        case DT_RELCOUNT:
+        case DT_VERDEFNUM:
+            fprintf(out, "%ld", elf_dyn_symbol->d_un.d_val);
+            break;
+        case DT_RELRSZ:
+        case DT_RELRENT:
+            fprintf(out, "%ld (bytes)", elf_dyn_symbol->d_un.d_val);
+            break;
+        case DT_SONAME:
+        case DT_RPATH:
+        case DT_RUNPATH:
+        {
+            const char *str = elf_strptr(sElf, sect_header->sh_link, elf_dyn_symbol->d_un.d_val);
+            fprintf(out, "[%s]", (str != NULL) ? str : "<corrupt>");
+            break;
+        }
         case DT_NEEDED:
         {
             char *sym_name;
