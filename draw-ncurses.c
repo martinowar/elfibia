@@ -34,6 +34,7 @@
 #define KEY_TAB '\t'
 #define KEY_ESCAPE 27
 #define WHEEL_LINES 3
+#define SCROLL_COLUMNS 8
 
 typedef enum
 {
@@ -47,6 +48,8 @@ typedef struct
     int menu_items_count;
     int content_top_row;
     int content_row_count;
+    int content_left_column;
+    int content_width;
     bool hex_view;
     item_data *it_data;
     WINDOW *wnd_menu;
@@ -86,6 +89,9 @@ static void init_view(efb_draw_context *draw_ctx, item_data *it_data, const int 
     draw_ctx->wnd_content = NULL;
     draw_ctx->content = "";
     draw_ctx->content_top_row = 0;
+    draw_ctx->content_row_count = 0;
+    draw_ctx->content_left_column = 0;
+    draw_ctx->content_width = 0;
     draw_ctx->hex_view = false;
 }
 
@@ -202,12 +208,49 @@ static void draw_status_line(efb_draw_context *draw_ctx)
     attroff(COLOR_PAIR(2));
 }
 
+// Position and size of the scrollbar thumb on a track as long as the view
+static void get_thumb(const int total, const int view, const int offset, int *start, int *size)
+{
+    *size = (int)((long)view * view / total);
+    if (*size < 1)
+    {
+        *size = 1;
+    }
+
+    *start = (int)((long)offset * (view - *size) / (total - view));
+}
+
+// The scrollbar is drawn over the bottom border, only if some line is too long
+static void draw_horizontal_scrollbar(efb_draw_context *draw_ctx)
+{
+    if ((CONTENT_WIDTH <= 0) || (draw_ctx->content_width <= CONTENT_WIDTH))
+    {
+        return;
+    }
+
+    int start;
+    int size;
+    get_thumb(draw_ctx->content_width, CONTENT_WIDTH, draw_ctx->content_left_column, &start, &size);
+    mvwhline(draw_ctx->wnd_content_box, CONTENT_BOX_HEIGHT - 1, CONTENT_INDENT + start, ACS_CKBOARD, size);
+}
+
 static void redraw_content_view(efb_draw_context *draw_ctx)
 {
     destroy_content_view(draw_ctx);
 
     draw_ctx->wnd_content_box = newwin(CONTENT_BOX_HEIGHT, CONTENT_BOX_WIDTH, CONTENT_BOX_FIRST_ROW, CONTENT_BOX_FIRST_COLUMN);
     draw_border(draw_ctx->wnd_content_box, draw_ctx->focus == FOCUS_CONTENT);
+
+    // a wider terminal may need less scrolling than before
+    if (draw_ctx->content_left_column > draw_ctx->content_width - CONTENT_WIDTH)
+    {
+        draw_ctx->content_left_column = draw_ctx->content_width - CONTENT_WIDTH;
+    }
+    if (draw_ctx->content_left_column < 0)
+    {
+        draw_ctx->content_left_column = 0;
+    }
+    draw_horizontal_scrollbar(draw_ctx);
 
     draw_ctx->wnd_content = derwin(draw_ctx->wnd_content_box, CONTENT_HEIGHT, CONTENT_WIDTH, CONTENT_INDENT, CONTENT_INDENT);
     wbkgd(draw_ctx->wnd_content, (chtype) (' ' | COLOR_PAIR(1)));
@@ -218,11 +261,16 @@ static void redraw_content_view(efb_draw_context *draw_ctx)
         line = next_line(line);
     }
 
-    // only the visible part is drawn, long lines are cut
+    // only the visible part is drawn
     for (int row = 0; row < CONTENT_HEIGHT && *line != '\0'; row++)
     {
         const int len = (int)strcspn(line, "\n");
-        mvwaddnstr(draw_ctx->wnd_content, row, 0, line, len < CONTENT_WIDTH ? len : CONTENT_WIDTH);
+        const int visible = len - draw_ctx->content_left_column;
+        if (visible > 0)
+        {
+            mvwaddnstr(draw_ctx->wnd_content, row, 0, line + draw_ctx->content_left_column,
+                       visible < CONTENT_WIDTH ? visible : CONTENT_WIDTH);
+        }
         line = next_line(line);
     }
 
@@ -237,10 +285,18 @@ static void display_menu_item_content(efb_draw_context *draw_ctx, const int item
     draw_ctx->content = efb_get_menu_item_content(item_idx, draw_ctx->hex_view);
     draw_ctx->content_top_row = 0;
     draw_ctx->content_row_count = 0;
+    draw_ctx->content_left_column = 0;
+    draw_ctx->content_width = 0;
 
     for (const char *line = draw_ctx->content; *line != '\0'; line = next_line(line))
     {
         draw_ctx->content_row_count++;
+
+        const int len = (int)strcspn(line, "\n");
+        if (len > draw_ctx->content_width)
+        {
+            draw_ctx->content_width = len;
+        }
     }
 
     redraw_content_view(draw_ctx);
@@ -285,6 +341,13 @@ static void scroll_content_to(efb_draw_context *draw_ctx, int top_row)
     }
 
     draw_ctx->content_top_row = top_row;
+    redraw_content_view(draw_ctx);
+}
+
+// The limits are applied when the content is redrawn
+static void scroll_content_sideways(efb_draw_context *draw_ctx, const int shift)
+{
+    draw_ctx->content_left_column += shift;
     redraw_content_view(draw_ctx);
 }
 
@@ -402,6 +465,8 @@ static const char * const help_lines[] = {
     "Home / End       Go to the first / last entry",
     "j / k            Scroll the content down / up",
     "g / G            Go to the content start / end",
+    "h / l            Scroll the content left / right",
+    "Left / Right     Same, when the content is focused",
     "x                Switch between decoded and hex",
     "Left click       Focus a window, select an item",
     "Mouse wheel      Scroll",
@@ -511,6 +576,24 @@ void efb_draw_view(item_data *it_data, const int menu_items_count, const char *f
                 break;
             case KEY_UP:
                 navigate(&efb_draw_ctx, REQ_UP_ITEM, efb_draw_ctx.content_top_row - 1);
+                break;
+            case 'h': // scroll the content sideways
+                scroll_content_sideways(&efb_draw_ctx, -SCROLL_COLUMNS);
+                break;
+            case 'l':
+                scroll_content_sideways(&efb_draw_ctx, SCROLL_COLUMNS);
+                break;
+            case KEY_LEFT:
+                if (efb_draw_ctx.focus == FOCUS_CONTENT)
+                {
+                    scroll_content_sideways(&efb_draw_ctx, -SCROLL_COLUMNS);
+                }
+                break;
+            case KEY_RIGHT:
+                if (efb_draw_ctx.focus == FOCUS_CONTENT)
+                {
+                    scroll_content_sideways(&efb_draw_ctx, SCROLL_COLUMNS);
+                }
                 break;
             case KEY_NPAGE:
                 navigate(&efb_draw_ctx, REQ_SCR_DPAGE, efb_draw_ctx.content_top_row + CONTENT_HEIGHT);
