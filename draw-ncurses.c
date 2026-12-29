@@ -42,6 +42,17 @@ typedef enum
     FOCUS_CONTENT
 } efb_focus;
 
+typedef enum
+{
+    DRAG_NONE,
+    DRAG_VERTICAL,
+    DRAG_HORIZONTAL
+} efb_drag;
+
+// Terminals report the pointer movement while a button is held only in this mode
+#define ENABLE_DRAG_REPORTS "\033[?1002h"
+#define DISABLE_DRAG_REPORTS "\033[?1002l"
+
 typedef struct
 {
     efb_focus focus;
@@ -50,6 +61,8 @@ typedef struct
     int content_row_count;
     int content_left_column;
     int content_width;
+    efb_drag drag;
+    int drag_grab; // distance from the thumb start to the pointer
     bool hex_view;
     item_data *it_data;
     WINDOW *wnd_menu;
@@ -75,8 +88,10 @@ static void init_view(efb_draw_context *draw_ctx, item_data *it_data, const int 
     cbreak();
     noecho();
     keypad(stdscr, TRUE);
-    mousemask(BUTTON1_PRESSED | BUTTON4_PRESSED | BUTTON5_PRESSED, NULL);
+    mousemask(BUTTON1_PRESSED | BUTTON1_RELEASED | BUTTON4_PRESSED | BUTTON5_PRESSED | REPORT_MOUSE_POSITION, NULL);
     mouseinterval(0);
+    putp(ENABLE_DRAG_REPORTS);
+    fflush(stdout);
 
     start_color();
     init_pair(1, COLOR_WHITE, COLOR_BLACK);
@@ -92,6 +107,8 @@ static void init_view(efb_draw_context *draw_ctx, item_data *it_data, const int 
     draw_ctx->content_row_count = 0;
     draw_ctx->content_left_column = 0;
     draw_ctx->content_width = 0;
+    draw_ctx->drag = DRAG_NONE;
+    draw_ctx->drag_grab = 0;
     draw_ctx->hex_view = false;
 }
 
@@ -430,6 +447,109 @@ static void select_menu_item_at(efb_draw_context *draw_ctx, int row, int column)
     wrefresh(draw_ctx->wnd_menu);
 }
 
+// Scroll so that the thumb follows the pointer, which is a position on the track
+static void drag_scrollbar(efb_draw_context *draw_ctx, const int row, const int column)
+{
+    const bool vertical = (draw_ctx->drag == DRAG_VERTICAL);
+    const int total = vertical ? draw_ctx->content_row_count : draw_ctx->content_width;
+    const int view = vertical ? CONTENT_HEIGHT : CONTENT_WIDTH;
+    const int pointer = vertical ? row - CONTENT_FIRST_ROW : column - CONTENT_FIRST_COLUMN;
+
+    // the terminal may have been resized during the drag
+    if (total <= view)
+    {
+        return;
+    }
+
+    int start;
+    int size;
+    get_thumb(total, view, 0, &start, &size);
+    if (view <= size)
+    {
+        return;
+    }
+
+    int thumb = pointer - draw_ctx->drag_grab;
+    if (thumb < 0)
+    {
+        thumb = 0;
+    }
+    if (thumb > view - size)
+    {
+        thumb = view - size;
+    }
+
+    // rounded up, so that the thumb is drawn exactly where it was dragged to
+    const int offset = (int)(((long)thumb * (total - view) + view - size - 1) / (view - size));
+
+    if (vertical)
+    {
+        scroll_content_to(draw_ctx, offset);
+    }
+    else
+    {
+        draw_ctx->content_left_column = offset;
+        redraw_content_view(draw_ctx);
+    }
+}
+
+// Return true if the button was pressed on a visible scrollbar
+static bool press_scrollbar(efb_draw_context *draw_ctx, const int row, const int column)
+{
+    const int track_row = row - CONTENT_FIRST_ROW;
+    const int track_column = column - CONTENT_FIRST_COLUMN;
+    int pointer;
+    int total;
+    int view;
+    int offset;
+
+    if ((column == COLS - 1) && (track_row >= 0) && (track_row < CONTENT_HEIGHT))
+    {
+        draw_ctx->drag = DRAG_VERTICAL;
+        pointer = track_row;
+        total = draw_ctx->content_row_count;
+        view = CONTENT_HEIGHT;
+        offset = draw_ctx->content_top_row;
+    }
+    else if ((row == CONTENT_BOX_HEIGHT - 1) && (track_column >= 0) && (track_column < CONTENT_WIDTH))
+    {
+        draw_ctx->drag = DRAG_HORIZONTAL;
+        pointer = track_column;
+        total = draw_ctx->content_width;
+        view = CONTENT_WIDTH;
+        offset = draw_ctx->content_left_column;
+    }
+    else
+    {
+        return false;
+    }
+
+    // there is no scrollbar if everything fits
+    if (total <= view)
+    {
+        draw_ctx->drag = DRAG_NONE;
+        return false;
+    }
+
+    int start;
+    int size;
+    get_thumb(total, view, offset, &start, &size);
+
+    if ((pointer >= start) && (pointer < start + size))
+    {
+        // grabbing the thumb does not move the content
+        draw_ctx->drag_grab = pointer - start;
+    }
+    else
+    {
+        // a click elsewhere centers the thumb on the pointer
+        draw_ctx->drag_grab = size / 2;
+        drag_scrollbar(draw_ctx, row, column);
+    }
+
+    return true;
+}
+
 // The mouse acts on the window under the pointer
 static void process_mouse(efb_draw_context *draw_ctx)
 {
@@ -437,6 +557,27 @@ static void process_mouse(efb_draw_context *draw_ctx)
     if (getmouse(&event) != OK)
     {
         return;
+    }
+
+    if (draw_ctx->drag != DRAG_NONE)
+    {
+        if (event.bstate & BUTTON1_RELEASED)
+        {
+            drag_scrollbar(draw_ctx, event.y, event.x);
+            draw_ctx->drag = DRAG_NONE;
+            return;
+        }
+
+        // the drag goes on wherever the pointer is, even outside the scrollbar
+        if (!(event.bstate & (BUTTON4_PRESSED | BUTTON5_PRESSED)))
+        {
+            // movement is reported as a position or as a repeated press
+            drag_scrollbar(draw_ctx, event.y, event.x);
+            return;
+        }
+
+        // a wheel event means that the release got lost
+        draw_ctx->drag = DRAG_NONE;
     }
 
     // ignore the status line
@@ -451,7 +592,11 @@ static void process_mouse(efb_draw_context *draw_ctx)
     {
         set_focus(draw_ctx, over_content ? FOCUS_CONTENT : FOCUS_MENU);
 
-        if (!over_content)
+        if (over_content)
+        {
+            press_scrollbar(draw_ctx, event.y, event.x);
+        }
+        else
         {
             select_menu_item_at(draw_ctx, event.y, event.x);
         }
@@ -495,6 +640,7 @@ static const char * const help_lines[] = {
     "x                Switch between decoded and hex",
     "Left click       Focus a window, select an item",
     "Mouse wheel      Scroll",
+    "Scrollbar        Click to jump, drag to scroll",
     "q                Quit",
     "",
     "F1, ?, Esc       Close this help",
@@ -646,5 +792,7 @@ void efb_draw_view(item_data *it_data, const int menu_items_count, const char *f
     destroy_menu(&efb_draw_ctx);
     destroy_content_view(&efb_draw_ctx);
 
+    putp(DISABLE_DRAG_REPORTS);
+    fflush(stdout);
     endwin();
 }
