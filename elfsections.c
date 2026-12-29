@@ -400,6 +400,8 @@ static sect_decoder get_sect_decoder(const GElf_Word sect_type)
         case SHT_REL:
         case SHT_RELA:
             return decode_reloc;
+        case SHT_RELR:
+            return decode_relr;
         case SHT_DYNAMIC:
             return decode_dynamic;
         case SHT_STRTAB:
