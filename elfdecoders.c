@@ -390,3 +390,117 @@ void decode_relr(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FILE * o
         base += (8 * word - 1) * word;
     }
 }
+
+static void print_hex_bytes(const unsigned char *bytes, const size_t size, FILE * out)
+{
+    for (size_t idx = 0; idx < size; idx++)
+    {
+        fprintf(out, "%02x", bytes[idx]);
+    }
+}
+
+static void print_properties(Elf *sElf, const unsigned char *desc, const size_t size, FILE * out)
+{
+    // every property is aligned to the word size of the file
+    const size_t align = addr_width(sElf) / 2;
+    size_t offset = 0;
+    GElf_Ehdr elf_hdr;
+
+    if (gelf_getehdr(sElf, &elf_hdr) == NULL)
+    {
+        return;
+    }
+
+    const bool x86 = (elf_hdr.e_machine == EM_X86_64) || (elf_hdr.e_machine == EM_386);
+
+    while (offset + 8 <= size)
+    {
+        const uint32_t type = read_uint(sElf, desc + offset, 4);
+        const uint32_t data_size = read_uint(sElf, desc + offset + 4, 4);
+        offset += 8;
+
+        if (data_size > size - offset)
+        {
+            fprintf(out, "  <corrupt property>\n");
+            return;
+        }
+
+        const uint32_t value = (data_size == 4) ? read_uint(sElf, desc + offset, 4) : 0;
+
+        if (x86 && (type == GNU_PROPERTY_X86_FEATURE_1_AND))
+        {
+            fprintf(out, "  x86 features:%s%s\n",
+                    (value & GNU_PROPERTY_X86_FEATURE_1_IBT) ? " IBT" : "",
+                    (value & GNU_PROPERTY_X86_FEATURE_1_SHSTK) ? " SHSTK" : "");
+        }
+        else if ((elf_hdr.e_machine == EM_AARCH64) && (type == GNU_PROPERTY_AARCH64_FEATURE_1_AND))
+        {
+            fprintf(out, "  AArch64 features:%s%s\n",
+                    (value & GNU_PROPERTY_AARCH64_FEATURE_1_BTI) ? " BTI" : "",
+                    (value & GNU_PROPERTY_AARCH64_FEATURE_1_PAC) ? " PAC" : "");
+        }
+        else
+        {
+            fprintf(out, "  Property 0x%x: ", type);
+            print_hex_bytes(desc + offset, data_size, out);
+            fputc('\n', out);
+        }
+
+        offset += (data_size + align - 1) / align * align;
+    }
+}
+
+static void print_note(Elf *sElf, const char *owner, const uint32_t type,
+                       const unsigned char *desc, const size_t size, FILE * out)
+{
+    const bool gnu = (strcmp(owner, "GNU") == 0);
+
+    if (gnu && (type == NT_GNU_BUILD_ID))
+    {
+        fprintf(out, "  Build ID: ");
+        print_hex_bytes(desc, size, out);
+        fputc('\n', out);
+    }
+    else if (gnu && (type == NT_GNU_ABI_TAG) && (size >= 16))
+    {
+        const uint32_t os = read_uint(sElf, desc, 4);
+        fprintf(out, "  Minimum ABI: %s %u.%u.%u\n", (os == 0) ? "Linux" : "<other OS>",
+                (unsigned)read_uint(sElf, desc + 4, 4), (unsigned)read_uint(sElf, desc + 8, 4),
+                (unsigned)read_uint(sElf, desc + 12, 4));
+    }
+    else if (gnu && (type == NT_GNU_PROPERTY_TYPE_0))
+    {
+        print_properties(sElf, desc, size, out);
+    }
+    else if (strcmp(owner, "FDO") == 0)
+    {
+        // package metadata, a JSON text
+        fprintf(out, "  %.*s\n", (int)size, (const char *)desc);
+    }
+    else
+    {
+        fprintf(out, "  Data: ");
+        print_hex_bytes(desc, size, out);
+        fputc('\n', out);
+    }
+}
+
+void decode_note(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FILE * out)
+{
+    (void)sect_header;
+    GElf_Nhdr note;
+    size_t offset = 0;
+    size_t name_offset;
+    size_t desc_offset;
+
+    while ((offset < elf_data->d_size)
+           && ((offset = gelf_getnote(elf_data, offset, &note, &name_offset, &desc_offset)) > 0))
+    {
+        const char *buf = elf_data->d_buf;
+        char owner[32];
+        snprintf(owner, sizeof(owner), "%.*s", (int)strnlen(buf + name_offset, note.n_namesz), buf + name_offset);
+
+        fprintf(out, "Owner: %-10s Type: 0x%x\n", owner, note.n_type);
+        print_note(sElf, owner, note.n_type, (const unsigned char *)buf + desc_offset, note.n_descsz, out);
+    }
+}
