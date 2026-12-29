@@ -782,3 +782,36 @@ void decode_func_array(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FI
         fprintf(out, "%5zu %0*" PRIx64 " %s\n", idx, width, value, (name != NULL) ? name : "");
     }
 }
+
+void decode_got(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FILE * out)
+{
+    const int width = addr_width(sElf);
+    const size_t word = width / 2;
+
+    if (elf_data->d_buf == NULL)
+    {
+        fprintf(out, "The section has no entries.\n");
+        return;
+    }
+
+    fprintf(out, "%-*s %-*s %-24s %s\n", width, "Address", width, "Value", "Relocation", "Symbol + Addend");
+
+    for (size_t offset = 0; offset + word <= elf_data->d_size; offset += word)
+    {
+        const uint64_t addr = sect_header->sh_addr + offset;
+        const uint64_t value = read_uint(sElf, (const char *)elf_data->d_buf + offset, word);
+        GElf_Shdr header;
+        GElf_Rela rela;
+
+        fprintf(out, "%0*" PRIx64 " %0*" PRIx64, width, addr, width, value);
+
+        if (find_reloc(sElf, addr, &header, &rela))
+        {
+            fputc(' ', out);
+            print_reloc_type(sElf, &rela, out);
+            fputc(' ', out);
+            print_reloc_target(sElf, &header, &rela, out);
+        }
+        fputc('\n', out);
+    }
+}
