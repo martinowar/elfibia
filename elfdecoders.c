@@ -341,3 +341,52 @@ void decode_reloc(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FILE * 
         fputc('\n', out);
     }
 }
+
+// Read an integer stored in the byte order of the file
+static uint64_t read_uint(Elf *sElf, const void *ptr, const size_t size)
+{
+    const unsigned char *bytes = ptr;
+    const char *ident = elf_getident(sElf, NULL);
+    const bool big_endian = (ident != NULL) && (ident[EI_DATA] == ELFDATA2MSB);
+    uint64_t value = 0;
+
+    for (size_t idx = 0; idx < size; idx++)
+    {
+        value = (value << 8) | bytes[big_endian ? idx : size - 1 - idx];
+    }
+
+    return value;
+}
+
+// An even entry is an address, an odd one is a bitmap of the words which follow
+void decode_relr(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FILE * out)
+{
+    (void)sect_header;
+    const int width = addr_width(sElf);
+    const size_t word = width / 2;
+    uint64_t base = 0;
+
+    fprintf(out, "Relocated addresses\n");
+
+    for (size_t offset = 0; offset + word <= elf_data->d_size; offset += word)
+    {
+        uint64_t entry = read_uint(sElf, (const char *)elf_data->d_buf + offset, word);
+
+        if ((entry & 1) == 0)
+        {
+            fprintf(out, "%0*" PRIx64 "\n", width, entry);
+            base = entry + word;
+            continue;
+        }
+
+        for (size_t bit = 0; (entry >>= 1) != 0; bit++)
+        {
+            if (entry & 1)
+            {
+                fprintf(out, "%0*" PRIx64 "\n", width, (uint64_t)(base + bit * word));
+            }
+        }
+
+        base += (8 * word - 1) * word;
+    }
+}
