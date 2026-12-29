@@ -230,7 +230,8 @@ static void redraw_view(efb_draw_context *draw_ctx)
 
     clear();
     attron(COLOR_PAIR(2));
-    mvprintw(LINES - 1, 0, "Tab: switch Menu / Content; Move: Up / Down / PgUp / PgDown / Home / End; Exit: q");
+    mvprintw(LINES - 1, 0, "elfibia %s | Tab: switch Menu / Content; Move: Up / Down / PgUp / PgDown / Home / End; Exit: q",
+             ELFIBIA_VERSION);
     attroff(COLOR_PAIR(2));
 
     refresh();
