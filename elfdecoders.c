@@ -485,6 +485,99 @@ static void print_note(Elf *sElf, const char *owner, const uint32_t type,
     }
 }
 
+#ifndef NT_GNU_BUILD_ATTRIBUTE_OPEN
+#define NT_GNU_BUILD_ATTRIBUTE_OPEN 0x100
+#define NT_GNU_BUILD_ATTRIBUTE_FUNC 0x101
+#endif
+
+// GNU build attributes (written by annobin) keep the data in the owner name:
+// "GA", the value type, the attribute (an ID byte or a string) and the value
+static bool is_build_attribute(const GElf_Nhdr *note, const char *name)
+{
+    return ((note->n_type == NT_GNU_BUILD_ATTRIBUTE_OPEN) || (note->n_type == NT_GNU_BUILD_ATTRIBUTE_FUNC))
+           && (note->n_namesz >= 4) && (name[0] == 'G') && (name[1] == 'A') && (name[2] != '\0')
+           && (strchr("$*+!", name[2]) != NULL);
+}
+
+// The bytes come from the file, so the unprintable ones are escaped
+static void print_text(const char *text, const size_t size, FILE * out)
+{
+    for (size_t idx = 0; (idx < size) && (text[idx] != '\0'); idx++)
+    {
+        const unsigned char ch = text[idx];
+        if ((ch >= ' ') && (ch <= '~'))
+        {
+            fputc(ch, out);
+        }
+        else
+        {
+            fprintf(out, "\\x%02x", ch);
+        }
+    }
+}
+
+static void print_build_attribute(Elf *sElf, const GElf_Nhdr *note, const char *name,
+                                  const unsigned char *desc, FILE * out)
+{
+    static const char * const ids[] = {
+        NULL, "version", "stack protection", "RELRO", "stack size", "tool", "ABI", "PIC", "short enums"
+    };
+    const size_t size = note->n_namesz;
+    size_t pos = 3;
+
+    fprintf(out, "%-5s ", (note->n_type == NT_GNU_BUILD_ATTRIBUTE_OPEN) ? "OPEN" : "FUNC");
+
+    const unsigned char id = name[pos];
+    if (id < ' ')
+    {
+        if ((id > 0) && (id < sizeof(ids) / sizeof(ids[0])))
+        {
+            fputs(ids[id], out);
+        }
+        else
+        {
+            fprintf(out, "attribute %u", id);
+        }
+        pos++;
+    }
+    else
+    {
+        const size_t len = strnlen(name + pos, size - pos);
+        print_text(name + pos, len, out);
+        pos += (len < size - pos) ? len + 1 : len;
+    }
+
+    fputs(": ", out);
+
+    if (name[2] == '$')
+    {
+        print_text(name + pos, size - pos, out);
+    }
+    else if (name[2] == '*')
+    {
+        // little endian number of any length
+        uint64_t value = 0;
+        for (size_t idx = 0; (pos + idx < size) && (idx < sizeof(value)); idx++)
+        {
+            value |= (uint64_t)(unsigned char)name[pos + idx] << (8 * idx);
+        }
+        fprintf(out, "0x%" PRIx64, value);
+    }
+    else
+    {
+        fputs((name[2] == '+') ? "true" : "false", out);
+    }
+
+    // notes without a range share the one of an earlier note
+    const size_t word = addr_width(sElf) / 2;
+    if (note->n_descsz >= 2 * word)
+    {
+        fprintf(out, "  [0x%" PRIx64 " - 0x%" PRIx64 "]", read_uint(sElf, desc, word), read_uint(sElf, desc + word, word));
+    }
+
+    fputc('\n', out);
+}
+
 void decode_note(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FILE * out)
 {
     (void)sect_header;
@@ -497,6 +590,14 @@ void decode_note(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FILE * o
            && ((offset = gelf_getnote(elf_data, offset, &note, &name_offset, &desc_offset)) > 0))
     {
         const char *buf = elf_data->d_buf;
+
+        if (is_build_attribute(&note, buf + name_offset))
+        {
+            print_build_attribute(sElf, &note, buf + name_offset,
+                                  (const unsigned char *)buf + desc_offset, out);
+            continue;
+        }
+
         char owner[32];
         snprintf(owner, sizeof(owner), "%.*s", (int)strnlen(buf + name_offset, note.n_namesz), buf + name_offset);
 
