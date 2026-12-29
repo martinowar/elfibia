@@ -426,6 +426,10 @@ static sect_decoder get_sect_decoder(Elf *sElf, const GElf_Shdr *sect_header)
             return decode_verdef;
         case SHT_GNU_versym:
             return decode_versym;
+        case SHT_INIT_ARRAY:
+        case SHT_FINI_ARRAY:
+        case SHT_PREINIT_ARRAY:
+            return decode_func_array;
         case SHT_DYNAMIC:
             return decode_dynamic;
         case SHT_STRTAB:

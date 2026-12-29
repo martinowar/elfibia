@@ -684,3 +684,101 @@ void decode_versym(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FILE *
         fprintf(out, "%6d %-24s %s%s\n", idx, name, symbol, (versym & 0x8000) ? " (hidden)" : "");
     }
 }
+
+// Find the dynamic relocation which is applied to the address.
+// Relocatable files use section offsets, so they are not searched.
+static bool find_reloc(Elf *sElf, const uint64_t addr, GElf_Shdr *header, GElf_Rela *rela)
+{
+    GElf_Ehdr elf_hdr;
+    Elf_Scn *sect = NULL;
+
+    if ((gelf_getehdr(sElf, &elf_hdr) == NULL) || (elf_hdr.e_type == ET_REL))
+    {
+        return false;
+    }
+
+    while ((sect = elf_nextscn(sElf, sect)) != NULL)
+    {
+        if ((gelf_getshdr(sect, header) == NULL) || !(header->sh_flags & SHF_ALLOC)
+            || ((header->sh_type != SHT_REL) && (header->sh_type != SHT_RELA)))
+        {
+            continue;
+        }
+
+        Elf_Data *data = elf_getdata(sect, NULL);
+        if (data == NULL)
+        {
+            continue;
+        }
+
+        for (int idx = 0; get_reloc(header, data, idx, rela); idx++)
+        {
+            if (rela->r_offset == addr)
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+// Return NULL if no function starts at the address
+static const char * function_at(Elf *sElf, const uint64_t addr)
+{
+    Elf_Scn *sect = NULL;
+
+    while ((sect = elf_nextscn(sElf, sect)) != NULL)
+    {
+        GElf_Shdr header;
+        if ((gelf_getshdr(sect, &header) == NULL)
+            || ((header.sh_type != SHT_SYMTAB) && (header.sh_type != SHT_DYNSYM)))
+        {
+            continue;
+        }
+
+        Elf_Data *data = elf_getdata(sect, NULL);
+        GElf_Sym sym;
+
+        for (int idx = 0; (data != NULL) && (gelf_getsym(data, idx, &sym) != NULL); idx++)
+        {
+            if ((sym.st_value == addr) && (sym.st_shndx != SHN_UNDEF) && (GELF_ST_TYPE(sym.st_info) == STT_FUNC))
+            {
+                return string_at(sElf, header.sh_link, sym.st_name);
+            }
+        }
+    }
+
+    return NULL;
+}
+
+void decode_func_array(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FILE * out)
+{
+    const int width = addr_width(sElf);
+    const size_t word = width / 2;
+
+    if (elf_data->d_buf == NULL)
+    {
+        fprintf(out, "The section has no entries.\n");
+        return;
+    }
+
+    fprintf(out, "%5s %-*s %s\n", "Index", width, "Address", "Function");
+
+    for (size_t idx = 0; (idx + 1) * word <= elf_data->d_size; idx++)
+    {
+        uint64_t value = read_uint(sElf, (const char *)elf_data->d_buf + idx * word, word);
+        GElf_Shdr header;
+        GElf_Rela rela;
+
+        // the file may hold zero, with the address only in the relocation
+        if ((value == 0) && find_reloc(sElf, sect_header->sh_addr + idx * word, &header, &rela)
+            && (GELF_R_SYM(rela.r_info) == 0))
+        {
+            value = rela.r_addend;
+        }
+
+        const char *name = function_at(sElf, value);
+        fprintf(out, "%5zu %0*" PRIx64 " %s\n", idx, width, value, (name != NULL) ? name : "");
+    }
+}
