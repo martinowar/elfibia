@@ -83,7 +83,7 @@ static void efb_init(efb_context *efb_ctx, int argc, char **argv)
     efb_ctx->main_menu_data = NULL;
 }
 
-char * efb_get_menu_item_content(const int menu_item_idx)
+char * efb_get_menu_item_content(const int menu_item_idx, const bool hex_view)
 {
     size_t content_size = 0;
 
@@ -111,7 +111,7 @@ char * efb_get_menu_item_content(const int menu_item_idx)
     }
     else
     {
-        efb_get_section_content(efb_ctx.sElf, menu_item_idx - MENU_IDX_FIRST_SECTION, out);
+        efb_get_section_content(efb_ctx.sElf, menu_item_idx - MENU_IDX_FIRST_SECTION, hex_view, out);
     }
 
     // content_buf is complete only after the stream is closed
@@ -150,7 +150,7 @@ int main(int argc, char **argv)
     efb_ctx.main_menu_data[MENU_IDX_SECTIONS_SUMMARY] = (item_data) {"Sections", "<info>"};
     efb_get_sect_name_and_type(efb_ctx.sElf, &efb_ctx.main_menu_data[MENU_IDX_FIRST_SECTION]);
 
-    efb_draw_view(efb_ctx.main_menu_data, efb_ctx.menu_item_count);
+    efb_draw_view(efb_ctx.main_menu_data, efb_ctx.menu_item_count, argv[1]);
 
     efb_close(&efb_ctx);
     return 0;
