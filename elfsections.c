@@ -424,6 +424,8 @@ static sect_decoder get_sect_decoder(Elf *sElf, const GElf_Shdr *sect_header)
             return decode_verneed;
         case SHT_GNU_verdef:
             return decode_verdef;
+        case SHT_GNU_versym:
+            return decode_versym;
         case SHT_DYNAMIC:
             return decode_dynamic;
         case SHT_STRTAB:
