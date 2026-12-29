@@ -504,3 +504,40 @@ void decode_note(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FILE * o
         print_note(sElf, owner, note.n_type, (const unsigned char *)buf + desc_offset, note.n_descsz, out);
     }
 }
+
+void decode_verneed(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FILE * out)
+{
+    GElf_Verneed need;
+    int offset = 0;
+
+    // sh_info holds the number of entries, which also stops a damaged chain
+    for (size_t idx = 0; idx < sect_header->sh_info; idx++)
+    {
+        if (gelf_getverneed(elf_data, offset, &need) == NULL)
+        {
+            break;
+        }
+
+        fprintf(out, "%s\n", string_at(sElf, sect_header->sh_link, need.vn_file));
+
+        GElf_Vernaux aux;
+        int aux_offset = offset + need.vn_aux;
+        for (int count = 0; count < need.vn_cnt; count++)
+        {
+            if (gelf_getvernaux(elf_data, aux_offset, &aux) == NULL)
+            {
+                break;
+            }
+
+            fprintf(out, "  %-24s index %u%s\n", string_at(sElf, sect_header->sh_link, aux.vna_name),
+                    (unsigned)aux.vna_other, (aux.vna_flags & VER_FLG_WEAK) ? " (weak)" : "");
+            aux_offset += aux.vna_next;
+        }
+
+        if (need.vn_next == 0)
+        {
+            break;
+        }
+        offset += need.vn_next;
+    }
+}

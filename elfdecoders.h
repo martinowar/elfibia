@@ -6,5 +6,6 @@ void decode_symtab(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FILE *
 void decode_reloc(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FILE * out);
 void decode_relr(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FILE * out);
 void decode_note(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FILE * out);
+void decode_verneed(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FILE * out);
 
 #endif // ELFDECODERS_H_INCLUDED
