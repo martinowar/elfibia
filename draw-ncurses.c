@@ -234,6 +234,20 @@ static void draw_horizontal_scrollbar(efb_draw_context *draw_ctx)
     mvwhline(draw_ctx->wnd_content_box, CONTENT_BOX_HEIGHT - 1, CONTENT_INDENT + start, ACS_CKBOARD, size);
 }
 
+// The scrollbar is drawn over the right border, only if not all lines fit
+static void draw_vertical_scrollbar(efb_draw_context *draw_ctx)
+{
+    if ((CONTENT_HEIGHT <= 0) || (draw_ctx->content_row_count <= CONTENT_HEIGHT))
+    {
+        return;
+    }
+
+    int start;
+    int size;
+    get_thumb(draw_ctx->content_row_count, CONTENT_HEIGHT, draw_ctx->content_top_row, &start, &size);
+    mvwvline(draw_ctx->wnd_content_box, CONTENT_INDENT + start, CONTENT_BOX_WIDTH - 1, ACS_CKBOARD, size);
+}
+
 static void redraw_content_view(efb_draw_context *draw_ctx)
 {
     destroy_content_view(draw_ctx);
@@ -250,7 +264,18 @@ static void redraw_content_view(efb_draw_context *draw_ctx)
     {
         draw_ctx->content_left_column = 0;
     }
+    // the same for a taller terminal
+    if (draw_ctx->content_top_row > draw_ctx->content_row_count - CONTENT_HEIGHT)
+    {
+        draw_ctx->content_top_row = draw_ctx->content_row_count - CONTENT_HEIGHT;
+    }
+    if (draw_ctx->content_top_row < 0)
+    {
+        draw_ctx->content_top_row = 0;
+    }
+
     draw_horizontal_scrollbar(draw_ctx);
+    draw_vertical_scrollbar(draw_ctx);
 
     draw_ctx->wnd_content = derwin(draw_ctx->wnd_content_box, CONTENT_HEIGHT, CONTENT_WIDTH, CONTENT_INDENT, CONTENT_INDENT);
     wbkgd(draw_ctx->wnd_content, (chtype) (' ' | COLOR_PAIR(1)));
