@@ -406,6 +406,11 @@ static sect_decoder get_sect_decoder(Elf *sElf, const GElf_Shdr *sect_header)
         {
             return decode_strtab;
         }
+
+        if ((strcmp(name, ".got") == 0) || (strcmp(name, ".got.plt") == 0))
+        {
+            return decode_got;
+        }
     }
 
     switch (sect_header->sh_type)
