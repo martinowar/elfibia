@@ -541,3 +541,42 @@ void decode_verneed(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FILE 
         offset += need.vn_next;
     }
 }
+
+void decode_verdef(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FILE * out)
+{
+    GElf_Verdef def;
+    int offset = 0;
+
+    fprintf(out, "%-5s %-6s %s\n", "Index", "Flags", "Name (parents follow)");
+
+    for (size_t idx = 0; idx < sect_header->sh_info; idx++)
+    {
+        if (gelf_getverdef(elf_data, offset, &def) == NULL)
+        {
+            break;
+        }
+
+        fprintf(out, "%5u %-6s", (unsigned)def.vd_ndx, (def.vd_flags & VER_FLG_BASE) ? "BASE" : "");
+
+        // the first name is the version, the rest are its parents
+        GElf_Verdaux aux;
+        int aux_offset = offset + def.vd_aux;
+        for (int count = 0; count < def.vd_cnt; count++)
+        {
+            if (gelf_getverdaux(elf_data, aux_offset, &aux) == NULL)
+            {
+                break;
+            }
+
+            fprintf(out, " %s", string_at(sElf, sect_header->sh_link, aux.vda_name));
+            aux_offset += aux.vda_next;
+        }
+        fputc('\n', out);
+
+        if (def.vd_next == 0)
+        {
+            break;
+        }
+        offset += def.vd_next;
+    }
+}
