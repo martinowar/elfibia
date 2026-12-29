@@ -418,6 +418,8 @@ static sect_decoder get_sect_decoder(Elf *sElf, const GElf_Shdr *sect_header)
             return decode_reloc;
         case SHT_RELR:
             return decode_relr;
+        case SHT_NOTE:
+            return decode_note;
         case SHT_DYNAMIC:
             return decode_dynamic;
         case SHT_STRTAB:
