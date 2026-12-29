@@ -580,3 +580,107 @@ void decode_verdef(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FILE *
         offset += def.vd_next;
     }
 }
+
+// Look for the version index in the needed and in the defined versions
+static const char * version_name(Elf *sElf, const unsigned version)
+{
+    Elf_Scn *sect = NULL;
+
+    while ((sect = elf_nextscn(sElf, sect)) != NULL)
+    {
+        GElf_Shdr header;
+        if (gelf_getshdr(sect, &header) == NULL)
+        {
+            continue;
+        }
+
+        if ((header.sh_type != SHT_GNU_verneed) && (header.sh_type != SHT_GNU_verdef))
+        {
+            continue;
+        }
+
+        Elf_Data *data = elf_getdata(sect, NULL);
+        if (data == NULL)
+        {
+            continue;
+        }
+
+        int offset = 0;
+        for (size_t idx = 0; idx < header.sh_info; idx++)
+        {
+            unsigned next;
+
+            if (header.sh_type == SHT_GNU_verneed)
+            {
+                GElf_Verneed need;
+                GElf_Vernaux aux;
+                if (gelf_getverneed(data, offset, &need) == NULL)
+                {
+                    break;
+                }
+
+                int aux_offset = offset + need.vn_aux;
+                for (int count = 0; count < need.vn_cnt; count++)
+                {
+                    if (gelf_getvernaux(data, aux_offset, &aux) == NULL)
+                    {
+                        break;
+                    }
+                    if ((aux.vna_other & 0x7fff) == version)
+                    {
+                        return string_at(sElf, header.sh_link, aux.vna_name);
+                    }
+                    aux_offset += aux.vna_next;
+                }
+                next = need.vn_next;
+            }
+            else
+            {
+                GElf_Verdef def;
+                GElf_Verdaux aux;
+                if (gelf_getverdef(data, offset, &def) == NULL)
+                {
+                    break;
+                }
+
+                if ((def.vd_ndx == version) && (gelf_getverdaux(data, offset + def.vd_aux, &aux) != NULL))
+                {
+                    return string_at(sElf, header.sh_link, aux.vda_name);
+                }
+                next = def.vd_next;
+            }
+
+            if (next == 0)
+            {
+                break;
+            }
+            offset += next;
+        }
+    }
+
+    return "<unknown>";
+}
+
+// There is one entry for every symbol of the linked symbol table
+void decode_versym(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FILE * out)
+{
+    GElf_Shdr symtab_header;
+    Elf_Data *symtab = section_data(sElf, sect_header->sh_link, &symtab_header);
+    GElf_Versym versym;
+
+    fprintf(out, "%6s %-24s %s\n", "Num", "Version", "Symbol");
+
+    for (int idx = 0; gelf_getversym(elf_data, idx, &versym) != NULL; idx++)
+    {
+        const unsigned version = versym & 0x7fff;
+        const char *name = (version == VER_NDX_LOCAL)    ? "*local*"
+                           : (version == VER_NDX_GLOBAL) ? "*global*"
+                                                         : version_name(sElf, version);
+        GElf_Sym sym;
+        const char *symbol = ((symtab != NULL) && (gelf_getsym(symtab, idx, &sym) != NULL))
+                                 ? symbol_name(sElf, &symtab_header, &sym)
+                                 : "<corrupt>";
+
+        fprintf(out, "%6d %-24s %s%s\n", idx, name, symbol, (versym & 0x8000) ? " (hidden)" : "");
+    }
+}
