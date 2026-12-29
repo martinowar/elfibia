@@ -1,3 +1,4 @@
+#include "elfdecoders.h"
 #include "elfibia.h"
 
 #include <elf.h>
@@ -393,6 +394,9 @@ static sect_decoder get_sect_decoder(const GElf_Word sect_type)
 {
     switch (sect_type)
     {
+        case SHT_SYMTAB:
+        case SHT_DYNSYM:
+            return decode_symtab;
         case SHT_DYNAMIC:
             return decode_dynamic;
         case SHT_STRTAB:
