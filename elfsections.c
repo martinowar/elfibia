@@ -390,9 +390,25 @@ static void decode_strtab(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data,
 typedef void (*sect_decoder)(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FILE * out);
 
 // Return NULL for the sections which only have the hex view
-static sect_decoder get_sect_decoder(const GElf_Word sect_type)
+static sect_decoder get_sect_decoder(Elf *sElf, const GElf_Shdr *sect_header)
 {
-    switch (sect_type)
+    // these are PROGBITS sections, so only the name tells what they hold
+    size_t strtab_idx;
+    const char *name = NULL;
+    if (elf_getshdrstrndx(sElf, &strtab_idx) == 0)
+    {
+        name = elf_strptr(sElf, strtab_idx, sect_header->sh_name);
+    }
+
+    if ((name != NULL) && (sect_header->sh_type == SHT_PROGBITS))
+    {
+        if ((strcmp(name, ".interp") == 0) || (strcmp(name, ".comment") == 0))
+        {
+            return decode_strtab;
+        }
+    }
+
+    switch (sect_header->sh_type)
     {
         case SHT_SYMTAB:
         case SHT_DYNSYM:
@@ -496,7 +512,7 @@ void efb_get_section_content(Elf *sElf, const int section_idx, const bool hex_vi
         errx(EXIT_FAILURE, "elf_getdata() failed: %s.", elf_errmsg(-1));
     }
 
-    const sect_decoder decoder = get_sect_decoder(sect_header.sh_type);
+    const sect_decoder decoder = get_sect_decoder(sElf, &sect_header);
     const bool decoded = (decoder != NULL) && !hex_view;
 
     fprintf(out, "Section %d\n", section_idx);
