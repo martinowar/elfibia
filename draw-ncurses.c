@@ -32,6 +32,7 @@
 #define CONTENT_HEIGHT (CONTENT_BOX_HEIGHT - 2 * CONTENT_INDENT)
 
 #define KEY_TAB '\t'
+#define KEY_ESCAPE 27
 #define WHEEL_LINES 3
 
 typedef enum
@@ -46,6 +47,7 @@ typedef struct
     int menu_items_count;
     int content_top_row;
     int content_row_count;
+    bool hex_view;
     item_data *it_data;
     WINDOW *wnd_menu;
     ITEM **menu_items;
@@ -53,6 +55,7 @@ typedef struct
     WINDOW *wnd_content_box;
     WINDOW *wnd_content;
     const char *content;
+    const char *file_name;
 } efb_draw_context;
 
 static void init_view(efb_draw_context *draw_ctx, item_data *it_data, const int menu_items_count)
@@ -83,6 +86,7 @@ static void init_view(efb_draw_context *draw_ctx, item_data *it_data, const int 
     draw_ctx->wnd_content = NULL;
     draw_ctx->content = "";
     draw_ctx->content_top_row = 0;
+    draw_ctx->hex_view = false;
 }
 
 static void destroy_menu(efb_draw_context *draw_ctx)
@@ -177,6 +181,27 @@ static const char * next_line(const char *line)
     return (*line == '\n') ? line + 1 : line;
 }
 
+static void draw_status_line(efb_draw_context *draw_ctx)
+{
+    const int total = draw_ctx->content_row_count;
+    const int first = (total > 0) ? draw_ctx->content_top_row + 1 : 0;
+    int last = draw_ctx->content_top_row + CONTENT_HEIGHT;
+    if (last > total)
+    {
+        last = total;
+    }
+
+    char status[512];
+    snprintf(status, sizeof(status), "F1: Help | %s | Lines %d-%d of %d | %s view",
+             draw_ctx->file_name, first, last, total, draw_ctx->hex_view ? "Hex" : "Decoded");
+
+    attron(COLOR_PAIR(2));
+    move(LINES - 1, 0);
+    clrtoeol();
+    addnstr(status, COLS);
+    attroff(COLOR_PAIR(2));
+}
+
 static void redraw_content_view(efb_draw_context *draw_ctx)
 {
     destroy_content_view(draw_ctx);
@@ -201,6 +226,7 @@ static void redraw_content_view(efb_draw_context *draw_ctx)
         line = next_line(line);
     }
 
+    draw_status_line(draw_ctx);
     wnoutrefresh(stdscr);
     wnoutrefresh(draw_ctx->wnd_content_box);
     doupdate();
@@ -208,7 +234,7 @@ static void redraw_content_view(efb_draw_context *draw_ctx)
 
 static void display_menu_item_content(efb_draw_context *draw_ctx, const int item_idx)
 {
-    draw_ctx->content = efb_get_menu_item_content(item_idx);
+    draw_ctx->content = efb_get_menu_item_content(item_idx, draw_ctx->hex_view);
     draw_ctx->content_top_row = 0;
     draw_ctx->content_row_count = 0;
 
@@ -229,10 +255,6 @@ static void redraw_view(efb_draw_context *draw_ctx)
     set_current_item(draw_ctx->main_menu, draw_ctx->menu_items[selected]);
 
     clear();
-    attron(COLOR_PAIR(2));
-    mvprintw(LINES - 1, 0, "elfibia %s | Tab: switch Menu / Content; Move: Up / Down / PgUp / PgDown / Home / End; Exit: q",
-             ELFIBIA_VERSION);
-    attroff(COLOR_PAIR(2));
 
     refresh();
     wrefresh(draw_ctx->wnd_menu);
@@ -373,10 +395,85 @@ static void process_mouse(efb_draw_context *draw_ctx)
     }
 }
 
-void efb_draw_view(item_data *it_data, const int menu_items_count)
+static const char * const help_lines[] = {
+    "Tab              Switch between menu and content",
+    "Up / Down        Move in the focused window",
+    "PgUp / PgDown    Move one page",
+    "Home / End       Go to the first / last entry",
+    "j / k            Scroll the content down / up",
+    "g / G            Go to the content start / end",
+    "x                Switch between decoded and hex",
+    "Left click       Focus a window, select an item",
+    "Mouse wheel      Scroll",
+    "q                Quit",
+    "",
+    "F1, ?, Esc       Close this help",
+};
+
+#define HELP_LINE_COUNT ((int)(sizeof(help_lines) / sizeof(help_lines[0])))
+#define HELP_WIDTH 56
+#define HELP_HEIGHT (HELP_LINE_COUNT + 2 * BORDER)
+
+// Create the help window centered on the screen, cut to fit small terminals
+static WINDOW * create_help_window(void)
+{
+    const int height = (HELP_HEIGHT < LINES) ? HELP_HEIGHT : LINES;
+    const int width = (HELP_WIDTH < COLS) ? HELP_WIDTH : COLS;
+    WINDOW *wnd = newwin(height, width, (LINES - height) / 2, (COLS - width) / 2);
+
+    keypad(wnd, TRUE);
+    wbkgd(wnd, (chtype) (' ' | COLOR_PAIR(1)));
+
+    for (int row = 0; row < HELP_LINE_COUNT && row < height - 2 * BORDER; row++)
+    {
+        mvwaddnstr(wnd, row + BORDER, BORDER + 1, help_lines[row], width - 2 * BORDER - 1);
+    }
+
+    box(wnd, 0, 0);
+    mvwprintw(wnd, 0, 2, " elfibia %s ", ELFIBIA_VERSION);
+    wrefresh(wnd);
+
+    return wnd;
+}
+
+// The help is modal: all other input is ignored until it is closed
+static void show_help(efb_draw_context *draw_ctx)
+{
+    WINDOW *wnd = create_help_window();
+    int ch_key;
+
+    while (((ch_key = wgetch(wnd)) != KEY_F(1)) && (ch_key != '?') && (ch_key != KEY_ESCAPE) && (ch_key != 'q'))
+    {
+        if (ch_key == KEY_MOUSE)
+        {
+            MEVENT event;
+            getmouse(&event); // drop the event
+        }
+        else if (ch_key == KEY_RESIZE)
+        {
+            delwin(wnd);
+            redraw_view(draw_ctx);
+            wnd = create_help_window();
+        }
+    }
+
+    delwin(wnd);
+
+    // repaint what the help window has covered
+    touchwin(stdscr);
+    wnoutrefresh(stdscr);
+    touchwin(draw_ctx->wnd_menu);
+    wnoutrefresh(draw_ctx->wnd_menu);
+    redraw_content_view(draw_ctx);
+}
+
+void efb_draw_view(item_data *it_data, const int menu_items_count, const char *file_path)
 {
     efb_draw_context efb_draw_ctx;
     init_view(&efb_draw_ctx, it_data, menu_items_count);
+
+    const char *slash = strrchr(file_path, '/');
+    efb_draw_ctx.file_name = (slash != NULL) ? slash + 1 : file_path;
     display_menu_item_content(&efb_draw_ctx, FIRST_MENU_INDEX);
     redraw_view(&efb_draw_ctx);
 
@@ -386,6 +483,14 @@ void efb_draw_view(item_data *it_data, const int menu_items_count)
     {
         switch(ch_key)
         {
+            case 'x': // switch between the decoded and the hex view
+                efb_draw_ctx.hex_view = !efb_draw_ctx.hex_view;
+                display_menu_item_content(&efb_draw_ctx, item_index(current_item(efb_draw_ctx.main_menu)));
+                break;
+            case KEY_F(1):
+            case '?': // some terminals keep F1 for their own help
+                show_help(&efb_draw_ctx);
+                break;
             case KEY_TAB:
                 toggle_focus(&efb_draw_ctx);
                 break;

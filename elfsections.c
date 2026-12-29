@@ -103,22 +103,28 @@ static void dump_sect_data(Elf_Data *elf_data, GElf_Addr sect_addr, const int ad
 
 static void dump_sect_strings(Elf_Data *elf_data, FILE * out)
 {
-    const char *ptr_data = elf_data->d_buf;
+    const char *data = elf_data->d_buf;
+
+    if ((data == NULL) || (elf_data->d_size == 0))
+    {
+        fprintf(out, "The section has no strings to show.\n");
+        return;
+    }
+
     size_t data_index = 0;
 
-    if ((*ptr_data == 0) && (elf_data->d_size > 0))
+    if (data[0] == '\0')
     {
         fprintf(out, "  [%6d]  %s\n", 0, "(empty string)");
-        ptr_data++;
         data_index++;
     }
 
-    while (ptr_data < ((char *)elf_data->d_buf + elf_data->d_size))
+    while (data_index < elf_data->d_size)
     {
-        size_t str_size = strlen(ptr_data) + 1;
-        fprintf(out, "  [%6ld]  %s\n", data_index, ptr_data);
-        ptr_data += str_size;
-        data_index += str_size;
+        // a damaged table may lack the terminating zero of the last string
+        const size_t len = strnlen(&data[data_index], elf_data->d_size - data_index);
+        fprintf(out, "  [%6zu]  %.*s\n", data_index, (int)len, &data[data_index]);
+        data_index += len + 1;
     }
 }
 
@@ -353,65 +359,46 @@ static void print_dyn_value(Elf *sElf, GElf_Shdr *sect_header, GElf_Dyn * elf_dy
     }
 }
 
-void info_sect_dynamic(Elf *sElf, Elf_Scn * sect, GElf_Shdr *sect_header, const bool dump_data, FILE * out)
+static void decode_dynamic(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FILE * out)
 {
-    if (sect_header->sh_type == SHT_DYNAMIC)
+    fprintf(out, "%-19s %-18s %s\n", " Tag", "Type", "Name / Value");
+    GElf_Dyn elf_dyn_symbol;
+    for (size_t idx = 0; idx < (sect_header->sh_size / sect_header->sh_entsize); idx++)
     {
-        get_secthdr_struct(sect_header, out);
-
-        Elf_Data *elf_data = NULL;
-        if ((elf_data = elf_getdata(sect, elf_data)) == NULL)
+        if (gelf_getdyn(elf_data, idx, &elf_dyn_symbol) == NULL)
         {
-            errx(EXIT_FAILURE, "elf_getdata() failed: %s.", elf_errmsg(-1));
+            errx(EXIT_FAILURE, "gelf_getdyn() failed: %s.", elf_errmsg(-1));
         }
 
-        fprintf(out, "%-19s %-18s %s\n", " Tag", "Type", "Name / Value");
-        GElf_Dyn elf_dyn_symbol;
-        for (size_t idx = 0; idx < (sect_header->sh_size / sect_header->sh_entsize); idx++)
+        if (elf_dyn_symbol.d_tag != DT_NULL)
         {
-            if (gelf_getdyn(elf_data, idx, &elf_dyn_symbol) == NULL)
-            {
-                errx(EXIT_FAILURE, "gelf_getsym() failed: %s.", elf_errmsg(-1));
-            }
-
-            if (elf_dyn_symbol.d_tag != DT_NULL)
-            {
-                fprintf(out, " 0x%016lx %-18s ", elf_dyn_symbol.d_tag, get_dynamic_type(elf_dyn_symbol.d_tag));
-                print_dyn_value(sElf, sect_header, &elf_dyn_symbol, out);
-                fputc('\n', out);
-            }
-        }
-
-        fputc('\n', out);
-
-        get_elf_data_struct(elf_data, out);
-
-        if (dump_data == true)
-        {
-            dump_sect_data(elf_data, sect_header->sh_addr, get_addr_width(sElf), out);
+            fprintf(out, " 0x%016lx %-18s ", elf_dyn_symbol.d_tag, get_dynamic_type(elf_dyn_symbol.d_tag));
+            print_dyn_value(sElf, sect_header, &elf_dyn_symbol, out);
+            fputc('\n', out);
         }
     }
 }
 
-static void info_sect_strtab(Elf *sElf, Elf_Scn * elf_sect, GElf_Shdr *sect_header, const bool dump_data, FILE * out)
+static void decode_strtab(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FILE * out)
 {
-    if (sect_header->sh_type == SHT_STRTAB)
+    (void)sElf;
+    (void)sect_header;
+    dump_sect_strings(elf_data, out);
+}
+
+typedef void (*sect_decoder)(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FILE * out);
+
+// Return NULL for the sections which only have the hex view
+static sect_decoder get_sect_decoder(const GElf_Word sect_type)
+{
+    switch (sect_type)
     {
-        get_secthdr_struct(sect_header, out);
-
-        Elf_Data *elf_data = NULL;
-        if ((elf_data = elf_getdata(elf_sect, elf_data)) == NULL)
-        {
-            errx(EXIT_FAILURE, "elf_getdata() failed: %s.", elf_errmsg(-1));
-        }
-
-        get_elf_data_struct(elf_data, out);
-        dump_sect_strings(elf_data, out);
-
-        if (dump_data == true)
-        {
-            dump_sect_data(elf_data, sect_header->sh_addr, get_addr_width(sElf), out);
-        }
+        case SHT_DYNAMIC:
+            return decode_dynamic;
+        case SHT_STRTAB:
+            return decode_strtab;
+        default:
+            return NULL;
     }
 }
 
@@ -479,50 +466,55 @@ void efb_get_sect_summary(Elf *sElf, FILE * out)
     }
 }
 
-void efb_get_section_content(Elf *sElf, const int section_idx, FILE * out)
+void efb_get_section_content(Elf *sElf, const int section_idx, const bool hex_view, FILE * out)
 {
-    Elf_Scn *sect = NULL;
-    bool found = false;
-
-    while ((sect = elf_nextscn(sElf, sect)) != NULL)
-    {
-        GElf_Shdr sect_header;
-        if (gelf_getshdr(sect, &sect_header) != &sect_header)
-        {
-            errx(EXIT_FAILURE, "getshdr() failed: %s.", elf_errmsg(-1));
-        }
-
-        if (elf_ndxscn(sect) == (size_t)section_idx)
-        {
-            found = true;
-            fprintf(out, "Section %jd\n", (uintmax_t)elf_ndxscn(sect));
-            switch (sect_header.sh_type)
-            {
-            case SHT_DYNAMIC:
-                info_sect_dynamic(sElf, sect, &sect_header, true, out);
-                break;
-            case SHT_STRTAB:
-                info_sect_strtab(sElf, sect, &sect_header, true, out);
-                break;
-            default:
-                get_secthdr_struct(&sect_header, out);
-
-                Elf_Data *elf_data = NULL;
-                if ((elf_data = elf_getdata(sect, elf_data)) == NULL)
-                {
-                    errx(EXIT_FAILURE, "elf_getdata() failed: %s.", elf_errmsg(-1));
-                }
-
-                get_elf_data_struct(elf_data, out);
-
-                dump_sect_data(elf_data, sect_header.sh_addr, get_addr_width(sElf), out);
-                break;
-            }
-        }
-    }
-
-    if (!found)
+    Elf_Scn *sect = elf_getscn(sElf, section_idx);
+    if (sect == NULL)
     {
         fprintf(out, "Section %d\n(empty)", section_idx);
+        return;
+    }
+
+    GElf_Shdr sect_header;
+    if (gelf_getshdr(sect, &sect_header) != &sect_header)
+    {
+        errx(EXIT_FAILURE, "getshdr() failed: %s.", elf_errmsg(-1));
+    }
+
+    Elf_Data *elf_data = elf_getdata(sect, NULL);
+    if ((elf_data == NULL) && (section_idx != SHN_UNDEF))
+    {
+        errx(EXIT_FAILURE, "elf_getdata() failed: %s.", elf_errmsg(-1));
+    }
+
+    const sect_decoder decoder = get_sect_decoder(sect_header.sh_type);
+    const bool decoded = (decoder != NULL) && !hex_view;
+
+    fprintf(out, "Section %d\n", section_idx);
+    if (decoder != NULL)
+    {
+        fprintf(out, "View: %s (x: toggle)\n\n", decoded ? "decoded" : "hex");
+    }
+    else
+    {
+        fprintf(out, "View: hex (no decoder for this section)\n\n");
+    }
+
+    get_secthdr_struct(&sect_header, out);
+
+    if (elf_data == NULL)
+    {
+        return;
+    }
+
+    get_elf_data_struct(elf_data, out);
+
+    if (decoded)
+    {
+        decoder(sElf, &sect_header, elf_data, out);
+    }
+    else
+    {
+        dump_sect_data(elf_data, sect_header.sh_addr, get_addr_width(sElf), out);
     }
 }

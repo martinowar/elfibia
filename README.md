@@ -22,7 +22,11 @@ cmake --build --list-presets
 ```
 ./elfibia elf-file
 ```
+```
+F1 or ? shows the help window
+```
 
+<b>Gallery:</b>
 <p>
   <a href="./docs/img/elf-header.png"><img src="./docs/img/elf-header.png" width="30%" alt="ELF header view" /></a>
   <a href="./docs/img/elf-segments.png"><img src="./docs/img/elf-segments.png" width="30%" alt="Segments view" /></a>
