@@ -2,6 +2,7 @@
 
 #include <elf.h>
 #include <inttypes.h>
+#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -108,5 +109,235 @@ void decode_symtab(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FILE *
                 symbol_type(GELF_ST_TYPE(sym.st_info)), symbol_bind(GELF_ST_BIND(sym.st_info)),
                 symbol_visibility(GELF_ST_VISIBILITY(sym.st_other)), ndx,
                 symbol_name(sElf, sect_header, &sym));
+    }
+}
+
+// Get the header and the data of a section
+static Elf_Data * section_data(Elf *sElf, size_t sect_idx, GElf_Shdr *header)
+{
+    Elf_Scn *sect = elf_getscn(sElf, sect_idx);
+
+    if ((sect == NULL) || (gelf_getshdr(sect, header) == NULL))
+    {
+        return NULL;
+    }
+
+    return elf_getdata(sect, NULL);
+}
+
+#define CASE_NAME(type) case type: return #type
+
+static const char * x86_64_reloc_type(const unsigned type)
+{
+    switch (type)
+    {
+        CASE_NAME(R_X86_64_NONE);
+        CASE_NAME(R_X86_64_64);
+        CASE_NAME(R_X86_64_PC32);
+        CASE_NAME(R_X86_64_GOT32);
+        CASE_NAME(R_X86_64_PLT32);
+        CASE_NAME(R_X86_64_COPY);
+        CASE_NAME(R_X86_64_GLOB_DAT);
+        CASE_NAME(R_X86_64_JUMP_SLOT);
+        CASE_NAME(R_X86_64_RELATIVE);
+        CASE_NAME(R_X86_64_GOTPCREL);
+        CASE_NAME(R_X86_64_32);
+        CASE_NAME(R_X86_64_32S);
+        CASE_NAME(R_X86_64_DTPMOD64);
+        CASE_NAME(R_X86_64_DTPOFF64);
+        CASE_NAME(R_X86_64_TPOFF64);
+        CASE_NAME(R_X86_64_TLSGD);
+        CASE_NAME(R_X86_64_TLSLD);
+        CASE_NAME(R_X86_64_DTPOFF32);
+        CASE_NAME(R_X86_64_GOTTPOFF);
+        CASE_NAME(R_X86_64_TPOFF32);
+        CASE_NAME(R_X86_64_PC64);
+        CASE_NAME(R_X86_64_IRELATIVE);
+        CASE_NAME(R_X86_64_GOTPCRELX);
+        CASE_NAME(R_X86_64_REX_GOTPCRELX);
+        default: return NULL;
+    }
+}
+
+static const char * i386_reloc_type(const unsigned type)
+{
+    switch (type)
+    {
+        CASE_NAME(R_386_NONE);
+        CASE_NAME(R_386_32);
+        CASE_NAME(R_386_PC32);
+        CASE_NAME(R_386_GOT32);
+        CASE_NAME(R_386_PLT32);
+        CASE_NAME(R_386_COPY);
+        CASE_NAME(R_386_GLOB_DAT);
+        CASE_NAME(R_386_JMP_SLOT);
+        CASE_NAME(R_386_RELATIVE);
+        CASE_NAME(R_386_GOTOFF);
+        CASE_NAME(R_386_GOTPC);
+        CASE_NAME(R_386_TLS_TPOFF);
+        CASE_NAME(R_386_TLS_DTPMOD32);
+        CASE_NAME(R_386_TLS_DTPOFF32);
+        CASE_NAME(R_386_IRELATIVE);
+        CASE_NAME(R_386_GOT32X);
+        default: return NULL;
+    }
+}
+
+static const char * aarch64_reloc_type(const unsigned type)
+{
+    switch (type)
+    {
+        CASE_NAME(R_AARCH64_NONE);
+        CASE_NAME(R_AARCH64_ABS64);
+        CASE_NAME(R_AARCH64_ABS32);
+        CASE_NAME(R_AARCH64_COPY);
+        CASE_NAME(R_AARCH64_GLOB_DAT);
+        CASE_NAME(R_AARCH64_JUMP_SLOT);
+        CASE_NAME(R_AARCH64_RELATIVE);
+        CASE_NAME(R_AARCH64_TLS_DTPMOD);
+        CASE_NAME(R_AARCH64_TLS_DTPREL);
+        CASE_NAME(R_AARCH64_TLS_TPREL);
+        CASE_NAME(R_AARCH64_TLSDESC);
+        CASE_NAME(R_AARCH64_IRELATIVE);
+        CASE_NAME(R_AARCH64_CALL26);
+        CASE_NAME(R_AARCH64_JUMP26);
+        CASE_NAME(R_AARCH64_ADR_PREL_PG_HI21);
+        CASE_NAME(R_AARCH64_ADD_ABS_LO12_NC);
+        default: return NULL;
+    }
+}
+
+static const char * arm_reloc_type(const unsigned type)
+{
+    switch (type)
+    {
+        CASE_NAME(R_ARM_NONE);
+        CASE_NAME(R_ARM_ABS32);
+        CASE_NAME(R_ARM_REL32);
+        CASE_NAME(R_ARM_COPY);
+        CASE_NAME(R_ARM_GLOB_DAT);
+        CASE_NAME(R_ARM_JUMP_SLOT);
+        CASE_NAME(R_ARM_RELATIVE);
+        CASE_NAME(R_ARM_CALL);
+        CASE_NAME(R_ARM_JUMP24);
+        CASE_NAME(R_ARM_TLS_DTPMOD32);
+        CASE_NAME(R_ARM_TLS_DTPOFF32);
+        CASE_NAME(R_ARM_TLS_TPOFF32);
+        CASE_NAME(R_ARM_IRELATIVE);
+        default: return NULL;
+    }
+}
+
+static const char * riscv_reloc_type(const unsigned type)
+{
+    switch (type)
+    {
+        CASE_NAME(R_RISCV_NONE);
+        CASE_NAME(R_RISCV_32);
+        CASE_NAME(R_RISCV_64);
+        CASE_NAME(R_RISCV_RELATIVE);
+        CASE_NAME(R_RISCV_COPY);
+        CASE_NAME(R_RISCV_JUMP_SLOT);
+        CASE_NAME(R_RISCV_TLS_DTPMOD64);
+        CASE_NAME(R_RISCV_TLS_DTPREL64);
+        CASE_NAME(R_RISCV_TLS_TPREL64);
+        CASE_NAME(R_RISCV_IRELATIVE);
+        CASE_NAME(R_RISCV_CALL_PLT);
+        default: return NULL;
+    }
+}
+
+// NULL is returned for the types and the machines which are not listed
+static const char * reloc_type_name(const unsigned machine, const unsigned type)
+{
+    switch (machine)
+    {
+        case EM_X86_64: return x86_64_reloc_type(type);
+        case EM_386: return i386_reloc_type(type);
+        case EM_AARCH64: return aarch64_reloc_type(type);
+        case EM_ARM: return arm_reloc_type(type);
+        case EM_RISCV: return riscv_reloc_type(type);
+        default: return NULL;
+    }
+}
+
+// REL entries are returned as RELA entries with a zero addend
+static bool get_reloc(const GElf_Shdr *sect_header, Elf_Data *elf_data, const int idx, GElf_Rela *rela)
+{
+    if (sect_header->sh_type == SHT_RELA)
+    {
+        return gelf_getrela(elf_data, idx, rela) != NULL;
+    }
+
+    GElf_Rel rel;
+    if (gelf_getrel(elf_data, idx, &rel) == NULL)
+    {
+        return false;
+    }
+
+    *rela = (GElf_Rela) { .r_offset = rel.r_offset, .r_info = rel.r_info, .r_addend = 0 };
+    return true;
+}
+
+static void print_reloc_type(Elf *sElf, const GElf_Rela *rela, FILE * out)
+{
+    GElf_Ehdr elf_hdr;
+    const unsigned type = GELF_R_TYPE(rela->r_info);
+    const char *name = (gelf_getehdr(sElf, &elf_hdr) != NULL) ? reloc_type_name(elf_hdr.e_machine, type) : NULL;
+
+    if (name != NULL)
+    {
+        fprintf(out, "%-24s", name);
+    }
+    else
+    {
+        fprintf(out, "type %-19u", type);
+    }
+}
+
+// Print the symbol of the relocation and the addend
+static void print_reloc_target(Elf *sElf, const GElf_Shdr *sect_header, const GElf_Rela *rela, FILE * out)
+{
+    const int sym_idx = GELF_R_SYM(rela->r_info);
+    const char *name = "";
+
+    if (sym_idx != 0)
+    {
+        GElf_Shdr symtab_header;
+        GElf_Sym sym;
+        Elf_Data *symtab = section_data(sElf, sect_header->sh_link, &symtab_header);
+
+        name = ((symtab != NULL) && (gelf_getsym(symtab, sym_idx, &sym) != NULL))
+                   ? symbol_name(sElf, &symtab_header, &sym)
+                   : "<corrupt>";
+    }
+
+    fputs(name, out);
+
+    if (sect_header->sh_type == SHT_RELA)
+    {
+        const int64_t addend = rela->r_addend;
+        const uint64_t absolute = (addend < 0) ? -(uint64_t)addend : (uint64_t)addend;
+        const char *sign = (addend < 0) ? "-" : "+";
+
+        fprintf(out, "%s%s 0x%" PRIx64, (sym_idx != 0) ? " " : "", sign, absolute);
+    }
+}
+
+void decode_reloc(Elf *sElf, GElf_Shdr *sect_header, Elf_Data *elf_data, FILE * out)
+{
+    const int width = addr_width(sElf);
+    GElf_Rela rela;
+
+    fprintf(out, "%-*s %-24s %s\n", width, "Offset", "Type",
+            sect_header->sh_type == SHT_RELA ? "Symbol + Addend" : "Symbol");
+
+    for (int idx = 0; get_reloc(sect_header, elf_data, idx, &rela); idx++)
+    {
+        fprintf(out, "%0*" PRIx64 " ", width, (uint64_t)rela.r_offset);
+        print_reloc_type(sElf, &rela, out);
+        fputc(' ', out);
+        print_reloc_target(sElf, sect_header, &rela, out);
+        fputc('\n', out);
     }
 }
