@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <gelf.h>
@@ -23,12 +24,36 @@ typedef struct
 
 efb_context efb_ctx;
 
+static void print_usage(FILE *out, const char *program)
+{
+    fprintf(out,
+            "Usage: %s elf-file\n"
+            "       %s --help | --version\n\n"
+            "View the headers, segments and sections of an ELF file.\n\n"
+            "Options:\n"
+            "  -h, --help     show this help and exit\n"
+            "  -v, --version  show the version and exit\n",
+            program, program);
+}
+
 static void efb_init(efb_context *efb_ctx, int argc, char **argv)
 {
     if (argc != 2)
     {
-        printf("Usage: %s file-name\n", argv[0]);
+        print_usage(stderr, argv[0]);
         exit(EXIT_FAILURE);
+    }
+
+    if ((strcmp(argv[1], "-h") == 0) || (strcmp(argv[1], "--help") == 0))
+    {
+        print_usage(stdout, argv[0]);
+        exit(EXIT_SUCCESS);
+    }
+
+    if ((strcmp(argv[1], "-v") == 0) || (strcmp(argv[1], "--version") == 0))
+    {
+        printf("elfibia %s\n", ELFIBIA_VERSION);
+        exit(EXIT_SUCCESS);
     }
 
     if (elf_version(EV_CURRENT) == EV_NONE)
